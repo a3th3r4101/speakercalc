@@ -1,19 +1,66 @@
-import { Speaker } from 'lucide-react'
+import { useReducer } from 'react'
+import { Plus, Ruler, Speaker } from 'lucide-react'
+import { NumberField } from './components/NumberField'
+import { RoomView } from './components/RoomView'
+import { SelectedSpeaker } from './components/SelectedSpeaker'
+import { MAX_ROOM_M, MIN_ROOM_M, initialRoomState, isValidRoomSideM, roomReducer } from './state/room'
+
+function roomSideError(n: number): string | null {
+  return isValidRoomSideM(n) ? null : `Use ${MIN_ROOM_M} to ${MAX_ROOM_M} m`
+}
 
 function App() {
+  const [state, dispatch] = useReducer(roomReducer, initialRoomState)
+  const selected = state.speakers.find((s) => s.id === state.selectedId)
+
   return (
-    <main>
-      <h1>
-        <Speaker size={32} aria-hidden="true" /> Speaker Planner
-      </h1>
-      <p>
-        The scaffold runs. Nothing is built yet, and that is on purpose.
-      </p>
-      <p>
-        Start with <code>README.md</code>, then write <code>CLAUDE.md</code>{' '}
-        before you ask the AI for any code.
-      </p>
-    </main>
+    <div className="app">
+      <header className="toolbar">
+        <h1>
+          <Speaker size={24} aria-hidden="true" /> Speaker Planner
+        </h1>
+        <button type="button" className="button primary" onClick={() => dispatch({ type: 'addSpeaker' })}>
+          <Plus size={16} aria-hidden="true" /> Add speaker
+        </button>
+      </header>
+
+      <div className="layout">
+        <aside className="sidebar">
+          <SelectedSpeaker speaker={selected} dispatch={dispatch} />
+        </aside>
+
+        <section className="panel room-panel">
+          <div className="room-head">
+            <h2>
+              <Ruler size={18} aria-hidden="true" /> Room
+            </h2>
+            <div className="field-row">
+              <NumberField
+                label="Width (m)"
+                value={state.room.widthM}
+                min={MIN_ROOM_M}
+                max={MAX_ROOM_M}
+                validate={roomSideError}
+                onCommit={(widthM) => dispatch({ type: 'setRoomSize', widthM })}
+              />
+              <NumberField
+                label="Length (m)"
+                value={state.room.lengthM}
+                min={MIN_ROOM_M}
+                max={MAX_ROOM_M}
+                validate={roomSideError}
+                onCommit={(lengthM) => dispatch({ type: 'setRoomSize', lengthM })}
+              />
+            </div>
+          </div>
+          <RoomView state={state} dispatch={dispatch} />
+          <p className="hint">
+            Drag a speaker to move it. With a speaker selected, arrow keys nudge it 0.1 m (Shift: 1 m)
+            and Delete removes it.
+          </p>
+        </section>
+      </div>
+    </div>
   )
 }
 

@@ -38,7 +38,13 @@ with a calculator.
   disagreeing.
 - Speaker library types and import validation: `src/speakers/` (also pure and
   tested).
+- App state (room, placed speakers, selection): `src/state/`, as pure
+  reducers with tests. Components dispatch actions; rules such as "speakers
+  stay inside the room" live in the reducer, not in components.
 - Screen components: `src/components/`. Print-only layout: `src/print/`.
+- The room drawing uses one scale (pixels per metre) for both axes, from
+  `fitScale` in `geometry.ts`. Convert between metres and pixels only with
+  `roomToSvg` / `svgToRoom`.
 - Speaker data files: `data/`. Test data: `src/acoustics/hand-calculations.json`.
 
 ## Units and conventions
