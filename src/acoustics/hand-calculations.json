@@ -5,7 +5,7 @@
     "Fill in each null from your paper working for docs/acoustics.md. Round dB and ms to one decimal place.",
     "If the AI suggests a new case, work it out on paper first. Add it here only when your answer and its answer agree."
   ],
-  "tolerance": { "db": 0.1, "ms": 0.1, "metresPerSecond": 0.1, "w": 1 },
+  "tolerance": { "db": 0.1, "ms": 0.1, "metresPerSecond": 0.1, "w": 1, "m": 0.01, "s": 0.01 },
   "cases": [
     {
       "id": "speed-of-sound-20c",
@@ -76,6 +76,62 @@
       "inputs": { "sensitivityDb": 97, "powerW": 300, "distanceM": 1 },
       "expected": { "splDb": 121.8 },
       "checkedBy": "Worked by Claude, confirmed correct by AY (docs/hand-calculations-worked.pdf)"
+    },
+    {
+      "id": "coverage-inside",
+      "what": "Off-axis loss 22.5 degrees off axis, 90 degree coverage (CLAUDE.md rule 4)",
+      "inputs": { "offAxisDeg": 22.5, "coverageHorizontalDeg": 90 },
+      "expected": { "offAxisDb": -1.8 },
+      "checkedBy": "Worked by Claude, confirmed correct by AY (docs/hand-calculations-worked.pdf, page 2)"
+    },
+    {
+      "id": "coverage-edge",
+      "what": "Off-axis loss at the edge of 90 degree coverage",
+      "inputs": { "offAxisDeg": 45, "coverageHorizontalDeg": 90 },
+      "expected": { "offAxisDb": -6.0 },
+      "checkedBy": "Worked by Claude, confirmed correct by AY (docs/hand-calculations-worked.pdf, page 2)"
+    },
+    {
+      "id": "coverage-side",
+      "what": "Off-axis loss 90 degrees off axis, 90 degree coverage",
+      "inputs": { "offAxisDeg": 90, "coverageHorizontalDeg": 90 },
+      "expected": { "offAxisDb": -8.0 },
+      "checkedBy": "Worked by Claude, confirmed correct by AY (docs/hand-calculations-worked.pdf, page 2)"
+    },
+    {
+      "id": "coverage-behind",
+      "what": "Off-axis loss directly behind, 90 degree coverage",
+      "inputs": { "offAxisDeg": 180, "coverageHorizontalDeg": 90 },
+      "expected": { "offAxisDb": -12.0 },
+      "checkedBy": "Worked by Claude, confirmed correct by AY (docs/hand-calculations-worked.pdf, page 2)"
+    },
+    {
+      "id": "distance-3d",
+      "what": "3D distance: speaker at (0, 0) 3 m high, listener at (6, 8) with ears at 1.7 m (rule 3)",
+      "inputs": { "speakerXM": 0, "speakerYM": 0, "speakerHeightM": 3, "listenerXM": 6, "listenerYM": 8, "earHeightM": 1.7 },
+      "expected": { "distanceM": 10.08 },
+      "checkedBy": "Worked by Claude, confirmed correct by AY (docs/hand-calculations-worked.pdf, page 2)"
+    },
+    {
+      "id": "sabine-rt60",
+      "what": "Sabine RT60 for a 20 x 30 x 6 m room, average absorption 0.2 (rule 6)",
+      "inputs": { "widthM": 20, "lengthM": 30, "heightM": 6, "absorption": 0.2 },
+      "expected": { "rt60S": 1.61 },
+      "checkedBy": "Worked by Claude, confirmed correct by AY (docs/hand-calculations-worked.pdf, page 2)"
+    },
+    {
+      "id": "reverb-level",
+      "what": "Reverberant level from one EX-12 (97 dB, 90 x 60 degrees) at 100 W in the same room",
+      "inputs": { "sensitivityDb": 97, "powerW": 100, "coverageHorizontalDeg": 90, "coverageVerticalDeg": 60, "widthM": 20, "lengthM": 30, "heightM": 6, "absorption": 0.2 },
+      "expected": { "reverbDb": 98.1 },
+      "checkedBy": "Worked by Claude, confirmed correct by AY (docs/hand-calculations-worked.pdf, page 2)"
+    },
+    {
+      "id": "direct-plus-reverb",
+      "what": "Same speaker heard on axis 8 m away: direct (exercise 1) combined with the reverberant level",
+      "inputs": { "sensitivityDb": 97, "powerW": 100, "distanceM": 8, "coverageHorizontalDeg": 90, "coverageVerticalDeg": 60, "widthM": 20, "lengthM": 30, "heightM": 6, "absorption": 0.2 },
+      "expected": { "totalDb": 101.5 },
+      "checkedBy": "Worked by Claude, confirmed correct by AY (docs/hand-calculations-worked.pdf, page 2)"
     }
   ]
 }
