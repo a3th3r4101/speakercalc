@@ -86,3 +86,8 @@ export function powerForTargetSplW(
 export function powerForIncreaseW(startPowerW: number, increaseDb: number): number {
   return startPowerW * 10 ** (increaseDb / 10)
 }
+
+/** A level change in dB as an amplitude (signal) ratio: 10^(dB/20). +6 dB is about 2×. */
+export function dbToAmplitude(db: number): number {
+  return 10 ** (db / 20)
+}
