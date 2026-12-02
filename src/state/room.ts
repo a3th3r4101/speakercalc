@@ -37,6 +37,14 @@ export const MAX_CEILING_M = 50
 export const MIN_ABSORPTION = 0.01
 export const MAX_ABSORPTION = 0.99
 
+/** Level trim we accept per speaker, dB. 0 dB means no change. */
+export const MIN_TRIM_DB = -40
+export const MAX_TRIM_DB = 20
+
+/** Link groups. Speakers in the same group have their trims moved together. */
+export const LINK_GROUPS = ['A', 'B', 'C', 'D', 'E', 'F'] as const
+export type LinkGroup = (typeof LINK_GROUPS)[number]
+
 export type SpeakerRole = 'main' | 'delay'
 
 /** A speaker placed in the room. */
@@ -62,6 +70,10 @@ export interface PlacedSpeaker {
    * the listener nearest to the speaker.
    */
   delayListenerId: string | null
+  /** Level trim in dB, added to this speaker's level. Kept to 0.1 dB. */
+  trimDb: number
+  /** Link group, or null when the speaker is not linked. Main and delay speakers can share one. */
+  linkGroup: LinkGroup | null
 }
 
 /** A listener position in the room. */
@@ -124,6 +136,13 @@ export type RoomAction =
   | { type: 'setAbsorption'; absorption: number }
   | { type: 'setReverb'; on: boolean }
   | { type: 'setDelayListener'; id: string; listenerId: string | null }
+  /** Set one speaker's trim. Linked speakers move by the same number of dB. */
+  | { type: 'setTrim'; id: string; trimDb: number }
+  /** Nudge one speaker's trim up or down. Linked speakers move with it. */
+  | { type: 'adjustTrim'; id: string; deltaDb: number }
+  /** Nudge every speaker in a link group. */
+  | { type: 'adjustGroupTrim'; group: LinkGroup; deltaDb: number }
+  | { type: 'setLinkGroup'; id: string; group: LinkGroup | null }
   | { type: 'setTemperature'; temperatureC: number }
   | { type: 'setOffset'; offsetMs: number }
   | { type: 'removeSpeaker'; id: string }
@@ -190,6 +209,21 @@ export function isValidOffsetMs(n: number): boolean {
   return Number.isFinite(n) && n >= MIN_OFFSET_MS && n <= MAX_OFFSET_MS
 }
 
+/** True when n is a usable level trim in dB. */
+export function isValidTrimDb(n: number): boolean {
+  return Number.isFinite(n) && n >= MIN_TRIM_DB && n <= MAX_TRIM_DB
+}
+
+/** True when the value is one of the link group letters. */
+export function isLinkGroup(g: unknown): g is LinkGroup {
+  return typeof g === 'string' && (LINK_GROUPS as readonly string[]).includes(g)
+}
+
+/** The speakers in a link group, in the order they were placed. */
+export function groupMembers(state: Pick<RoomState, 'speakers'>, group: LinkGroup): PlacedSpeaker[] {
+  return state.speakers.filter((s) => s.linkGroup === group)
+}
+
 /** True when n is a usable speaker or ear height in metres. */
 export function isValidHeightM(n: number): boolean {
   return Number.isFinite(n) && n >= MIN_HEIGHT_M && n <= MAX_HEIGHT_M
@@ -230,6 +264,37 @@ function updateListener(state: RoomState, id: string, change: Partial<Listener>)
     ...state,
     listeners: state.listeners.map((l) => (l.id === id ? { ...l, ...change } : l)),
   }
+}
+
+/** Trims are kept to 0.1 dB. */
+function toTenth(n: number): number {
+  return Math.round(n * 10) / 10
+}
+
+/**
+ * Move the trim of every speaker in ids by the same delta. The delta is
+ * limited so that no speaker goes past MIN_TRIM_DB or MAX_TRIM_DB: a group
+ * stops together at the limit instead of drifting apart.
+ */
+function shiftTrims(state: RoomState, ids: ReadonlySet<string>, deltaDb: number): RoomState {
+  const moving = state.speakers.filter((s) => ids.has(s.id))
+  if (moving.length === 0 || !Number.isFinite(deltaDb)) return state
+  const lowest = Math.min(...moving.map((s) => s.trimDb))
+  const highest = Math.max(...moving.map((s) => s.trimDb))
+  const delta = Math.min(Math.max(deltaDb, MIN_TRIM_DB - lowest), MAX_TRIM_DB - highest)
+  if (delta === 0) return state
+  return {
+    ...state,
+    speakers: state.speakers.map((s) => (ids.has(s.id) ? { ...s, trimDb: toTenth(s.trimDb + delta) } : s)),
+  }
+}
+
+/** The ids that move when this speaker's trim changes: its whole link group, or just itself. */
+function linkedIds(state: RoomState, id: string): Set<string> {
+  const speaker = state.speakers.find((s) => s.id === id)
+  if (!speaker) return new Set()
+  if (speaker.linkGroup === null) return new Set([id])
+  return new Set(groupMembers(state, speaker.linkGroup).map((s) => s.id))
 }
 
 function updateSpeaker(state: RoomState, id: string, change: Partial<PlacedSpeaker>): RoomState {
@@ -277,6 +342,8 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
         aimDeg: 0,
         role: 'main',
         delayListenerId: null,
+        trimDb: 0,
+        linkGroup: null,
       }
       return {
         ...state,
@@ -322,6 +389,19 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
     case 'setDelayListener':
       if (action.listenerId !== null && !state.listeners.some((l) => l.id === action.listenerId)) return state
       return updateSpeaker(state, action.id, { delayListenerId: action.listenerId })
+    case 'setTrim': {
+      const speaker = state.speakers.find((s) => s.id === action.id)
+      if (!speaker || !isValidTrimDb(action.trimDb)) return state
+      return shiftTrims(state, linkedIds(state, action.id), toTenth(action.trimDb) - speaker.trimDb)
+    }
+    case 'adjustTrim':
+      return shiftTrims(state, linkedIds(state, action.id), action.deltaDb)
+    case 'adjustGroupTrim':
+      if (!isLinkGroup(action.group)) return state
+      return shiftTrims(state, new Set(groupMembers(state, action.group).map((s) => s.id)), action.deltaDb)
+    case 'setLinkGroup':
+      if (action.group !== null && !isLinkGroup(action.group)) return state
+      return updateSpeaker(state, action.id, { linkGroup: action.group })
     case 'setTemperature':
       if (!isValidTemperatureC(action.temperatureC)) return state
       return { ...state, temperatureC: action.temperatureC }

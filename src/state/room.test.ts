@@ -6,6 +6,9 @@ import {
   initialRoomState,
   isValidPowerW,
   isValidRoomSideM,
+  MAX_TRIM_DB,
+  MIN_TRIM_DB,
+  groupMembers,
   roomReducer,
   type RoomAction,
   type RoomState,
@@ -59,6 +62,8 @@ describe('adding speakers', () => {
         aimDeg: 0,
         role: 'main',
         delayListenerId: null,
+        trimDb: 0,
+        linkGroup: null,
       },
     ])
     expect(s.selectedId).toBe('speaker-1')
@@ -348,5 +353,95 @@ describe('aim, ceiling, absorption and reverb', () => {
 
   it('switches reverb off and on', () => {
     expect(run({ type: 'setReverb', on: false }).reverbOn).toBe(false)
+  })
+})
+
+describe('level trim and link groups', () => {
+  /** Three speakers: 1 and 2 main, 3 delay. */
+  const three = (...more: RoomAction[]) =>
+    run(
+      { type: 'addSpeaker' },
+      { type: 'addSpeaker' },
+      { type: 'addSpeaker' },
+      { type: 'setSpeakerRole', id: 'speaker-3', role: 'delay' },
+      ...more,
+    )
+  const trims = (s: RoomState) => s.speakers.map((sp) => sp.trimDb)
+
+  it('starts every speaker at 0 dB trim and unlinked', () => {
+    expect(three().speakers.every((sp) => sp.trimDb === 0 && sp.linkGroup === null)).toBe(true)
+  })
+
+  it('sets one unlinked speaker without touching the others', () => {
+    expect(trims(three({ type: 'setTrim', id: 'speaker-2', trimDb: -4.5 }))).toEqual([0, -4.5, 0])
+  })
+
+  it('keeps the trim to 0.1 dB and refuses values out of range', () => {
+    expect(trims(three({ type: 'setTrim', id: 'speaker-1', trimDb: 1.234 }))).toEqual([1.2, 0, 0])
+    expect(trims(three({ type: 'setTrim', id: 'speaker-1', trimDb: MAX_TRIM_DB + 1 }))).toEqual([0, 0, 0])
+    expect(trims(three({ type: 'setTrim', id: 'speaker-1', trimDb: Number.NaN }))).toEqual([0, 0, 0])
+  })
+
+  it('links a main and a delay speaker so they move by the same dB', () => {
+    const s = three(
+      { type: 'setLinkGroup', id: 'speaker-1', group: 'A' },
+      { type: 'setLinkGroup', id: 'speaker-3', group: 'A' },
+      { type: 'setTrim', id: 'speaker-1', trimDb: -3 },
+    )
+    expect(trims(s)).toEqual([-3, 0, -3])
+    expect(groupMembers(s, 'A').map((sp) => sp.role)).toEqual(['main', 'delay'])
+  })
+
+  it('keeps the gap between linked speakers that started at different trims', () => {
+    const s = three(
+      { type: 'setTrim', id: 'speaker-3', trimDb: -6 },
+      { type: 'setLinkGroup', id: 'speaker-1', group: 'B' },
+      { type: 'setLinkGroup', id: 'speaker-3', group: 'B' },
+      { type: 'adjustTrim', id: 'speaker-3', deltaDb: 2 },
+    )
+    expect(trims(s)).toEqual([2, 0, -4])
+  })
+
+  it('moves a whole group from the group control and leaves other groups alone', () => {
+    const s = three(
+      { type: 'setLinkGroup', id: 'speaker-1', group: 'A' },
+      { type: 'setLinkGroup', id: 'speaker-2', group: 'A' },
+      { type: 'setLinkGroup', id: 'speaker-3', group: 'C' },
+      { type: 'adjustGroupTrim', group: 'A', deltaDb: -1 },
+      { type: 'adjustGroupTrim', group: 'A', deltaDb: -1 },
+    )
+    expect(trims(s)).toEqual([-2, -2, 0])
+  })
+
+  it('stops the whole group at the limit so the members do not drift apart', () => {
+    const s = three(
+      { type: 'setTrim', id: 'speaker-1', trimDb: MAX_TRIM_DB - 2 },
+      { type: 'setLinkGroup', id: 'speaker-1', group: 'A' },
+      { type: 'setLinkGroup', id: 'speaker-2', group: 'A' },
+      { type: 'adjustTrim', id: 'speaker-2', deltaDb: 5 },
+    )
+    expect(trims(s)).toEqual([MAX_TRIM_DB, 2, 0])
+    const low = three(
+      { type: 'setTrim', id: 'speaker-1', trimDb: MIN_TRIM_DB + 1 },
+      { type: 'setLinkGroup', id: 'speaker-1', group: 'A' },
+      { type: 'setLinkGroup', id: 'speaker-2', group: 'A' },
+      { type: 'adjustGroupTrim', group: 'A', deltaDb: -10 },
+    )
+    expect(trims(low)).toEqual([MIN_TRIM_DB, -1, 0])
+  })
+
+  it('unlinking stops a speaker following its old group', () => {
+    const s = three(
+      { type: 'setLinkGroup', id: 'speaker-1', group: 'A' },
+      { type: 'setLinkGroup', id: 'speaker-2', group: 'A' },
+      { type: 'setLinkGroup', id: 'speaker-2', group: null },
+      { type: 'adjustTrim', id: 'speaker-1', deltaDb: 3 },
+    )
+    expect(trims(s)).toEqual([3, 0, 0])
+  })
+
+  it('ignores a link group that is not A to F', () => {
+    const s = three({ type: 'setLinkGroup', id: 'speaker-1', group: 'Z' as never })
+    expect(s.speakers[0].linkGroup).toBeNull()
   })
 })
