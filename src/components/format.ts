@@ -18,3 +18,8 @@ export function formatW(n: number): string {
 export function formatDb(n: number): string {
   return `${n.toFixed(1)} dB`
 }
+
+/** Milliseconds to 1 decimal place. */
+export function formatMs(n: number): string {
+  return `${n.toFixed(1)} ms`
+}

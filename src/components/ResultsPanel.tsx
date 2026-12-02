@@ -2,7 +2,7 @@ import { TriangleAlert, User } from 'lucide-react'
 import { HEARING_WARNING_DB } from '../acoustics/levels'
 import { listenerReport, type SpeakerRow } from '../state/report'
 import type { RoomState } from '../state/room'
-import { displayName, formatDb, formatM, formatW } from './format'
+import { displayName, formatDb, formatM, formatMs, formatW } from './format'
 
 interface Props {
   state: RoomState
@@ -58,6 +58,18 @@ export function ResultsPanel({ state }: Props) {
           </p>
         )}
         {totalDb === null && <p className="hint">No speaker with output can be heard here.</p>}
+        {report.echoRisk && (
+          <p className="warning" role="alert">
+            <TriangleAlert size={16} aria-hidden="true" /> Echo risk: a speaker within 10 dB of the loudest
+            arrives more than 30 ms after the first sound. Check the delay times and offset.
+          </p>
+        )}
+        {report.imageShift && (
+          <p className="warning" role="alert">
+            <TriangleAlert size={16} aria-hidden="true" /> A delay speaker is heard before the main speakers,
+            so the sound will seem to come from it instead of the stage.
+          </p>
+        )}
       </div>
 
       {rows.length === 0 ? (
@@ -80,6 +92,12 @@ export function ResultsPanel({ state }: Props) {
                     {r.model ? `${r.model.model}, ${formatW(r.powerW)}` : 'model missing'}
                   </span>
                   <span className="row-working">{working(r)}</span>
+                  {r.arrivalMs !== null && (
+                    <span className="row-working">
+                      {r.role === 'delay' ? 'Delay' : 'Main'}: arrives at {formatMs(r.arrivalMs)} ({formatMs(r.delayMs)} delay
+                      + {formatMs(r.arrivalMs - r.delayMs)} travel)
+                    </span>
+                  )}
                 </td>
                 <td className="num">{formatM(r.distanceM)}</td>
                 <td className="num">{r.splDb === null ? '–' : formatDb(r.splDb)}</td>
@@ -97,7 +115,7 @@ export function ResultsPanel({ state }: Props) {
 
       <p className="hint">
         Direct sound only, using true 3D distances. Speaker coverage angles and room reverb are not
-        included yet.
+        included yet. Arrival times use the speed of sound at {state.temperatureC} °C.
       </p>
     </section>
   )

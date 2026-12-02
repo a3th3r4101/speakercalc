@@ -8,10 +8,12 @@ import {
   type PlacedSpeaker,
   type RoomAction,
   type RoomState,
+  type SpeakerRole,
 } from '../state/room'
+import { delayRows } from '../state/report'
 import { NumberField } from './NumberField'
 import { heightError } from './validation'
-import { displayName, formatW } from './format'
+import { displayName, formatMs, formatW } from './format'
 
 interface Props {
   state: RoomState
@@ -38,6 +40,7 @@ export function SelectedSpeaker({ state, speaker, dispatch }: Props) {
   const { id } = speaker
   const model = findModel(state, speaker.modelId)
   const overRated = model !== undefined && speaker.powerW > model.powerContinuousW
+  const delay = speaker.role === 'delay' ? delayRows(state).find((r) => r.speakerId === id) : undefined
 
   return (
     <section className="panel" aria-label={`Selected: ${displayName(speaker.name)}`}>
@@ -100,6 +103,43 @@ export function SelectedSpeaker({ state, speaker, dispatch }: Props) {
         </p>
       )}
       {speaker.powerW === 0 && <p className="hint">0 W means this speaker has no output.</p>}
+
+      <div className="field">
+        <label htmlFor="speaker-role">Role</label>
+        <select
+          id="speaker-role"
+          value={speaker.role}
+          onChange={(e) => dispatch({ type: 'setSpeakerRole', id, role: e.target.value as SpeakerRole })}
+        >
+          <option value="main">Main (no delay)</option>
+          <option value="delay">Delay (held back)</option>
+        </select>
+      </div>
+      {speaker.role === 'delay' && (
+        <>
+          <div className="field">
+            <label htmlFor="speaker-delay-listener">Work out the delay at</label>
+            <select
+              id="speaker-delay-listener"
+              value={speaker.delayListenerId ?? ''}
+              onChange={(e) =>
+                dispatch({ type: 'setDelayListener', id, listenerId: e.target.value === '' ? null : e.target.value })
+              }
+            >
+              <option value="">Nearest listener</option>
+              {state.listeners.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {displayName(l.name)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <p className="hint">
+            Delay: <strong>{delay?.result ? formatMs(delay.result.delayMs) : 'not worked out yet'}</strong>
+            {delay?.result ? '. The working is under Delay times.' : '. See Delay times for why.'}
+          </p>
+        </>
+      )}
 
       <NumberField
         label="Height (m)"

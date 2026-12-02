@@ -1,8 +1,8 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import { fitScale, gridStepM, roomToSvg, svgToRoom, type Point } from '../acoustics/geometry'
-import { listenerReport } from '../state/report'
+import { appliedDelaysMs, listenerReport } from '../state/report'
 import { findModel, type RoomAction, type RoomState } from '../state/room'
-import { displayName, formatM, formatW } from './format'
+import { displayName, formatM, formatMs, formatW } from './format'
 
 /** The drawing is laid out in this box; CSS then scales it to fit the screen. */
 const BOX_W = 800
@@ -35,6 +35,7 @@ export function RoomView({ state, dispatch }: Props) {
   const viewH = roomLpx + 2 * PAD
   const step = gridStepM(room)
   const report = state.activeListenerId ? listenerReport(state, state.activeListenerId) : null
+  const delays = appliedDelaysMs(state)
 
   /** Mouse/touch position in room metres. */
   function pointerToRoom(e: PointerEvent): Point | null {
@@ -178,19 +179,21 @@ export function RoomView({ state, dispatch }: Props) {
         const selected = s.id === selectedId
         const model = findModel(state, s.modelId)
         const overRated = model !== undefined && s.powerW > model.powerContinuousW
+        const delayMs = s.role === 'delay' ? delays.get(s.id) : undefined
         const detail = [
           model ? model.model : 'model missing',
           s.powerW === 0 ? 'no output' : formatW(s.powerW),
           ...(overRated ? ['over rating'] : []),
+          ...(delayMs !== undefined ? [`delay ${formatMs(delayMs)}`] : []),
         ].join(', ')
         return (
           <g
             key={s.id}
-            className={`speaker${selected ? ' is-selected' : ''}`}
+            className={`speaker${s.role === 'delay' ? ' is-delay' : ''}${selected ? ' is-selected' : ''}`}
             tabIndex={0}
             role="button"
             aria-pressed={selected}
-            aria-label={`${displayName(s.name)}, ${detail}, at ${formatM(s.xM)} across, ${formatM(s.yM)} along. Drag or use arrow keys to move, Delete to remove.`}
+            aria-label={`${displayName(s.name)}, ${s.role} speaker, ${detail}, at ${formatM(s.xM)} across, ${formatM(s.yM)} along. Drag or use arrow keys to move, Delete to remove.`}
             onPointerDown={(e) => startDrag(e, 'speaker', s.id, at)}
             onPointerMove={moveDrag}
             onPointerUp={endDrag}

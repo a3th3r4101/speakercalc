@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { displayName, formatDb, formatM, formatW } from './format'
+import { displayName, formatDb, formatM, formatMs, formatW } from './format'
 
 describe('formatM', () => {
   it('shows metres to 2 decimal places', () => {
@@ -27,5 +27,11 @@ describe('formatDb', () => {
   it('shows decibels to 1 decimal place', () => {
     expect(formatDb(98.938)).toBe('98.9 dB')
     expect(formatDb(85)).toBe('85.0 dB')
+  })
+})
+
+describe('formatMs', () => {
+  it('shows milliseconds to 1 decimal place', () => {
+    expect(formatMs(58.678)).toBe('58.7 ms')
   })
 })

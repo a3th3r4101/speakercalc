@@ -99,7 +99,11 @@ Use these formulas and no others. `log` means log10.
    distances are to the same chosen listener. The default offset is
    **15 ms** (user adjustable). With several main speakers, use the nearest
    main speaker to that listener. A negative delay is shown as 0 with a
-   warning.
+   warning. Each delay speaker picks its listener; when none is picked, use
+   the listener nearest that speaker. Only mains with a model and power
+   above 0 W count. Temperature (−30 to 55 °C) and offset (0 to 50 ms) are
+   set once for the whole room. Arrival time at a listener = the speaker's
+   delay + distance ÷ c × 1000.
 8. **Amplifier power for a target SPL**: add **10 dB headroom**:
    `P = 10^((target + 10 − sensitivity + 20·log(d)) / 10)`. Show both the bare
    and the with-headroom figure. Warn when P exceeds the model's

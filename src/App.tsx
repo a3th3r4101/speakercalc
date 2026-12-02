@@ -2,10 +2,12 @@ import { useReducer } from 'react'
 import { Plus, Ruler, Speaker, UserPlus } from 'lucide-react'
 import { LibraryPanel } from './components/LibraryPanel'
 import { NumberField } from './components/NumberField'
+import { DelayPanel } from './components/DelayPanel'
 import { ResultsPanel } from './components/ResultsPanel'
 import { RoomView } from './components/RoomView'
 import { SelectedListener } from './components/SelectedListener'
 import { SelectedSpeaker } from './components/SelectedSpeaker'
+import { offsetError, temperatureError } from './components/validation'
 import { MAX_ROOM_M, MIN_ROOM_M, initialRoomState, isValidRoomSideM, roomReducer } from './state/room'
 
 function roomSideError(n: number): string | null {
@@ -65,16 +67,31 @@ function App() {
                 validate={roomSideError}
                 onCommit={(lengthM) => dispatch({ type: 'setRoomSize', lengthM })}
               />
+              <NumberField
+                label="Air temp (°C)"
+                value={state.temperatureC}
+                validate={temperatureError}
+                onCommit={(temperatureC) => dispatch({ type: 'setTemperature', temperatureC })}
+              />
+              <NumberField
+                label="Offset (ms)"
+                value={state.offsetMs}
+                validate={offsetError}
+                onCommit={(offsetMs) => dispatch({ type: 'setOffset', offsetMs })}
+              />
             </div>
           </div>
           <RoomView state={state} dispatch={dispatch} />
           <p className="hint">
-            Drag a speaker (square) or listener (circle) to move it. With one selected, arrow keys
+            Drag a speaker (red square: main, dark square: delay) or listener (circle) to move it. With one selected, arrow keys
             nudge it 0.1 m (Shift: 1 m) and Delete removes it.
           </p>
         </section>
 
-        <ResultsPanel state={state} />
+        <div className="results-column">
+          <ResultsPanel state={state} />
+          <DelayPanel state={state} />
+        </div>
       </div>
     </div>
   )
