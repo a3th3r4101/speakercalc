@@ -2,7 +2,7 @@
  * Turns the room state into the numbers the screen shows. Pure: the
  * formulas themselves live in src/acoustics, this only connects state to them.
  */
-import { MIN_DISTANCE_M, speedOfSoundMps } from '../acoustics/acoustics'
+import { MIN_DISTANCE_M, combineLevelsDb, speedOfSoundMps } from '../acoustics/acoustics'
 import { arrivalTimeMs, delayForSpeaker, hearingChecks, type Arrival, type DelayResult } from '../acoustics/delays'
 import { distance3d, type Point3 } from '../acoustics/geometry'
 import { levelGrid, type LevelGrid } from '../acoustics/heatmap'
@@ -175,6 +175,10 @@ export interface ListenerReport {
   rows: SpeakerRow[]
   /** Combined level, or null when no speaker is heard. */
   totalDb: number | null
+  /** All the direct sound combined, or null when no speaker is heard. */
+  directTotalDb: number | null
+  /** All the reverberant sound combined, or null when reverb is off or nothing is heard. */
+  reverbTotalDb: number | null
   /** True when the total is above 85 dB. (Rule 11) */
   tooLoud: boolean
   /** Rule 11: a loud arrival more than 30 ms after the first. */
@@ -226,11 +230,15 @@ export function listenerReport(state: RoomState, listenerId: string): ListenerRe
       : [{ id: r.speakerId, role: r.role, levelDb: r.directDb, arrivalMs: r.arrivalMs }],
   )
   const checks = hearingChecks(arrivals)
+  const directs = rows.flatMap((r) => (r.directDb === null ? [] : [r.directDb]))
+  const reverbs = rows.flatMap((r) => (r.reverbDb === null ? [] : [r.reverbDb]))
 
   return {
     listener,
     rows,
     totalDb: levels.totalDb,
+    directTotalDb: directs.length > 0 ? combineLevelsDb(directs) : null,
+    reverbTotalDb: reverbs.length > 0 ? combineLevelsDb(reverbs) : null,
     tooLoud: levels.totalDb !== null && levels.totalDb > HEARING_WARNING_DB,
     ...checks,
   }

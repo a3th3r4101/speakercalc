@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { BAND_COUNT, bandEdges, bandIndex } from '../acoustics/heatmap'
-import { fitScale, gridStepM, roomToSvg, svgToRoom, type Point } from '../acoustics/geometry'
+import { directionFromBearing, fitScale, gridStepM, roomToSvg, svgToRoom, type Point } from '../acoustics/geometry'
 import { appliedDelaysMs, levelAt, listenerReport, loudnessMap, unsetDelayIds } from '../state/report'
 import { findModel, type RoomAction, type RoomState } from '../state/room'
 import { displayName, formatDb, formatM, formatMs, formatW } from './format'
@@ -11,6 +11,21 @@ const BOX_H = 560
 const PAD = 48
 const SPEAKER_PX = 18
 const LISTENER_R = 9
+const AIM_PX = 26
+const WEDGE_PX = 90
+
+/** An SVG path for a sector from p, centred on the aim, as wide as the coverage. */
+function wedgePath(p: Point, aimDeg: number, coverageDeg: number): string {
+  const half = Math.min(coverageDeg, 359.9) / 2
+  const steps = 24
+  const points: string[] = []
+  for (let i = 0; i <= steps; i++) {
+    const d = directionFromBearing(aimDeg - half + (2 * half * i) / steps)
+    // SVG y points down, so a room +y step is a negative SVG y step.
+    points.push(`${p.x + d.x * WEDGE_PX} ${p.y - d.y * WEDGE_PX}`)
+  }
+  return `M ${p.x} ${p.y} L ${points.join(' L ')} Z`
+}
 
 type Kind = 'speaker' | 'listener'
 
@@ -271,6 +286,23 @@ export function RoomView({ state, dispatch, showMap = false }: Props) {
             onFocus={() => dispatch({ type: 'select', id: s.id })}
             onKeyDown={(e) => handleKey(e, 'speaker', s.id, at)}
           >
+            {/* Coverage wedge for the selected speaker: aim ± half its horizontal coverage. */}
+            {selected && model && (
+              <path
+                className="coverage-wedge"
+                d={wedgePath(p, s.aimDeg, model.coverageHorizontalDeg)}
+                aria-hidden="true"
+              />
+            )}
+            {/* Aim: a short line in the direction the speaker points. */}
+            <line
+              className="aim-line"
+              x1={p.x}
+              y1={p.y}
+              x2={p.x + directionFromBearing(s.aimDeg).x * AIM_PX}
+              y2={p.y - directionFromBearing(s.aimDeg).y * AIM_PX}
+              aria-hidden="true"
+            />
             {/* Larger invisible target makes it easier to grab on touch screens. */}
             <circle className="speaker-hit" cx={p.x} cy={p.y} r={SPEAKER_PX} />
             {selected && (

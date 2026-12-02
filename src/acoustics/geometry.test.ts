@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampToRoom, distance, distance3d, fitScale, gridStepM, roomToSvg, svgToRoom } from './geometry'
+import { clampToRoom, directionFromBearing, distance, distance3d, fitScale, gridStepM, roomToSvg, svgToRoom } from './geometry'
 
 describe('distance', () => {
   it('is 5 m across a 3 m by 4 m right triangle', () => {
@@ -77,5 +77,16 @@ describe('distance3d', () => {
     const a = { x: 1, y: 2, z: 1.7 }
     const b = { x: 7, y: 10, z: 1.7 }
     expect(distance3d(a, b)).toBeCloseTo(distance(a, b), 9)
+  })
+})
+
+describe('directionFromBearing', () => {
+  it('points +y at 0° and +x at 90°', () => {
+    const north = directionFromBearing(0)
+    const east = directionFromBearing(90)
+    expect(north.x).toBeCloseTo(0, 9)
+    expect(north.y).toBeCloseTo(1, 9)
+    expect(east.x).toBeCloseTo(1, 9)
+    expect(east.y).toBeCloseTo(0, 9)
   })
 })

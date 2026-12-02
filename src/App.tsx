@@ -8,7 +8,8 @@ import { ResultsPanel } from './components/ResultsPanel'
 import { RoomView } from './components/RoomView'
 import { SelectedListener } from './components/SelectedListener'
 import { SelectedSpeaker } from './components/SelectedSpeaker'
-import { offsetError, temperatureError } from './components/validation'
+import { absorptionError, ceilingError, offsetError, temperatureError } from './components/validation'
+import { reverbSummary } from './state/report'
 import { WorkedSheet } from './print/WorkedSheet'
 import { MAX_ROOM_M, MIN_ROOM_M, initialRoomState, isValidRoomSideM, roomReducer } from './state/room'
 
@@ -78,6 +79,19 @@ function App() {
                 onCommit={(lengthM) => dispatch({ type: 'setRoomSize', lengthM })}
               />
               <NumberField
+                label="Ceiling (m)"
+                value={state.ceilingM}
+                validate={ceilingError}
+                onCommit={(ceilingM) => dispatch({ type: 'setCeiling', ceilingM })}
+              />
+              <NumberField
+                label="Absorption"
+                value={state.absorption}
+                step={0.05}
+                validate={absorptionError}
+                onCommit={(absorption) => dispatch({ type: 'setAbsorption', absorption })}
+              />
+              <NumberField
                 label="Air temp (°C)"
                 value={state.temperatureC}
                 validate={temperatureError}
@@ -90,6 +104,20 @@ function App() {
                 onCommit={(offsetMs) => dispatch({ type: 'setOffset', offsetMs })}
               />
             </div>
+          </div>
+          <div className="reverb-row">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={state.reverbOn}
+                onChange={(e) => dispatch({ type: 'setReverb', on: e.target.checked })}
+              />
+              Include room reverb
+            </label>
+            <span className="hint">
+              RT60 {reverbSummary(state).rt60S.toFixed(2)} s. Absorption: about 0.1 for a bare hall, 0.3 for a
+              furnished room, 0.5 for a very dead one.
+            </span>
           </div>
           <RoomView state={state} dispatch={dispatch} showMap={showMap} />
           <p className="hint">

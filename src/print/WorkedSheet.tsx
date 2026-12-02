@@ -1,6 +1,13 @@
-import { distanceWorking, speedWorking, splWorking } from '../acoustics/working'
+import { distanceWorking, reverbWorking, speedWorking, splWorking } from '../acoustics/working'
 import { modelName } from '../speakers/library'
-import { delayRows, listenerReport, type DelayRow, type ListenerReport } from '../state/report'
+import {
+  delayRows,
+  listenerReport,
+  reverbSummary,
+  type DelayRow,
+  type ListenerReport,
+  type SpeakerRow,
+} from '../state/report'
 import { findModel, type Listener, type PlacedSpeaker, type RoomState } from '../state/room'
 import { RoomView } from '../components/RoomView'
 import { displayName, formatDb, formatM, formatMs, formatW } from '../components/format'
@@ -38,6 +45,22 @@ function DistanceLine({ label, s, l }: { label: string; s: PlacedSpeaker; l: Lis
   )
 }
 
+/** "θ = 22.5° off aim; h = 90° ÷ 2 = 45°; −6 × (1 − cos(90° × 22.5 ÷ 45)) = −1.76 dB" */
+function CoverageLine({ row, aimDeg, coverageDeg }: { row: SpeakerRow; aimDeg: number; coverageDeg: number }) {
+  const theta = row.offAxisAngleDeg
+  const h = Math.min(coverageDeg / 2, 180)
+  const inside = theta <= h
+  return (
+    <div className="work-line">
+      Off aim: aimed {f1(aimDeg)}°, ear is θ = {f1(theta)}° off; h = {coverageDeg}° ÷ 2 = {f1(h)}°;{' '}
+      {inside
+        ? `−6 × (1 − cos(90° × ${f1(theta)} ÷ ${f1(h)}))`
+        : `−6 − 6 × (${f1(theta)} − ${f1(h)}) ÷ (180 − ${f1(h)})`}{' '}
+      = <strong>{f2(row.offAxisDb)} dB</strong>
+    </div>
+  )
+}
+
 function ListenerWorking({ report, state }: { report: ListenerReport; state: RoomState }) {
   const { listener, rows, totalDb } = report
   const heard = rows.filter((r) => r.splDb !== null)
@@ -68,11 +91,19 @@ function ListenerWorking({ report, state }: { report: ListenerReport; state: Roo
             <li key={r.speakerId}>
               <strong>{header}</strong>
               <DistanceLine label="d" s={speaker} l={listener} />
+              <CoverageLine row={r} aimDeg={speaker.aimDeg} coverageDeg={r.model.coverageHorizontalDeg} />
               <div className="work-line">
-                SPL = {w.sensitivityDb} + 10·log({w.powerW}) − 20·log({f2(w.formulaDistanceM)}) = {w.sensitivityDb} +{' '}
-                {f2(w.powerTermDb)} − {f2(w.distanceTermDb)} = <strong>{formatDb(w.splDb)}</strong>
+                Direct = {w.sensitivityDb} + 10·log({w.powerW}) − 20·log({f2(w.formulaDistanceM)}) + ({f2(r.offAxisDb)}) ={' '}
+                {w.sensitivityDb} + {f2(w.powerTermDb)} − {f2(w.distanceTermDb)} + ({f2(r.offAxisDb)}) ={' '}
+                <strong>{formatDb(r.directDb!)}</strong>
                 {w.formulaDistanceM !== r.distanceM && ' (under 1 m counts as 1 m)'}
               </div>
+              {r.reverbDb !== null && (
+                <div className="work-line">
+                  With its reverb: 10·log(10^({f1(r.directDb!)}/10) + 10^({f1(r.reverbDb)}/10)) ={' '}
+                  <strong>{formatDb(r.splDb!)}</strong>
+                </div>
+              )}
               {r.arrivalMs !== null && (
                 <div className="work-line">
                   Arrives at {formatMs(r.delayMs)} delay + {formatMs(r.arrivalMs - r.delayMs)} travel ={' '}
@@ -145,6 +176,7 @@ function DelayWorking({ row, state }: { row: DelayRow; state: RoomState }) {
 
 export function WorkedSheet({ state }: Props) {
   const speed = speedWorking(state.temperatureC)
+  const reverb = reverbSummary(state)
   const reports = state.listeners.flatMap((l) => {
     const r = listenerReport(state, l.id)
     return r ? [r] : []
@@ -171,6 +203,26 @@ export function WorkedSheet({ state }: Props) {
           331.3 + {f2(speed.temperatureTermMps)} = <strong>{f2(speed.speedMps)} m/s</strong>
         </div>
         <div className="work-line">Precedence offset added to every delay: {formatMs(state.offsetMs)}</div>
+        {state.reverbOn ? (
+          <>
+            <div className="work-line">
+              Room reverb (Sabine), ceiling {formatM(state.ceilingM)}, average absorption a = {state.absorption}:
+            </div>
+            <div className="work-line">
+              V = {f2(state.room.widthM)} × {f2(state.room.lengthM)} × {f2(state.ceilingM)} ={' '}
+              {f1(reverb.volumeM3)} m³; S = 2 × ({f2(state.room.widthM)}×{f2(state.room.lengthM)} +{' '}
+              {f2(state.room.widthM)}×{f2(state.ceilingM)} + {f2(state.room.lengthM)}×{f2(state.ceilingM)}) ={' '}
+              {f1(reverb.surfaceM2)} m²
+            </div>
+            <div className="work-line">
+              RT60 = 0.161 × {f1(reverb.volumeM3)} ÷ ({f1(reverb.surfaceM2)} × {state.absorption}) ={' '}
+              <strong>{f2(reverb.rt60S)} s</strong>; R = {f1(reverb.surfaceM2)} × {state.absorption} ÷ (1 −{' '}
+              {state.absorption}) = <strong>{f1(reverb.roomConstantM2)} m²</strong>
+            </div>
+          </>
+        ) : (
+          <div className="work-line">Room reverb: switched off (direct sound only).</div>
+        )}
         <div className="work-line">Speaker data: {state.librarySource}</div>
       </section>
 
@@ -197,6 +249,7 @@ export function WorkedSheet({ state }: Props) {
                 <th className="num">Sensitivity</th>
                 <th className="num">Power (rated)</th>
                 <th className="num">x, y, height</th>
+                <th className="num">Aim</th>
                 <th className="num">Delay</th>
               </tr>
             </thead>
@@ -219,6 +272,9 @@ export function WorkedSheet({ state }: Props) {
                       {f2(s.xM)}, {f2(s.yM)}, {f2(s.heightM)} m
                     </td>
                     <td className="num">
+                      {f1(s.aimDeg)}°{m ? ` (${m.coverageHorizontalDeg}° wide)` : ''}
+                    </td>
+                    <td className="num">
                       {s.role === 'main' ? '0.0 ms' : d?.result ? formatMs(d.result.delayMs) : 'not set'}
                     </td>
                   </tr>
@@ -228,6 +284,43 @@ export function WorkedSheet({ state }: Props) {
           </table>
         )}
       </section>
+
+      {state.reverbOn && state.speakers.length > 0 && (
+        <section className="sheet-block">
+          <h2>Reverberant level of each speaker</h2>
+          <p className="sheet-note">
+            Q = 180 ÷ asin(sin(H/2) × sin(V/2)), with coverage above 180° counted as 180°. Lw = sensitivity +
+            10·log(P) + 11 − 10·log(Q). Lrev = Lw + 10·log(4 ÷ R). The same everywhere in the room.
+          </p>
+          <ol className="sheet-steps">
+            {state.speakers.map((s) => {
+              const m = findModel(state, s.modelId)
+              if (!m || s.powerW <= 0) {
+                return (
+                  <li key={s.id}>
+                    <strong>{displayName(s.name)}</strong>: {m ? 'no output' : 'model missing'}, no reverb.
+                  </li>
+                )
+              }
+              const w = reverbWorking(m.sensitivityDb, s.powerW, m.coverageHorizontalDeg, m.coverageVerticalDeg, reverb.roomConstantM2)
+              return (
+                <li key={s.id}>
+                  <strong>{displayName(s.name)}</strong> ({m.model}, {formatW(s.powerW)}, {m.coverageHorizontalDeg}° ×{' '}
+                  {m.coverageVerticalDeg}°)
+                  <div className="work-line">
+                    Q = 180 ÷ asin(sin({f1(w.horizontalDeg / 2)}°) × sin({f1(w.verticalDeg / 2)}°)) = 180 ÷ asin(
+                    {w.sineProduct.toFixed(4)}) = 180 ÷ {f2(w.asinDeg)} = {f2(w.q)}
+                  </div>
+                  <div className="work-line">
+                    Lw = {m.sensitivityDb} + {f2(w.powerTermDb)} + 11 − {f2(w.qTermDb)} = {f2(w.powerLevelDb)} dB; Lrev ={' '}
+                    {f2(w.powerLevelDb)} + ({f2(w.roomTermDb)}) = <strong>{formatDb(w.reverbDb)}</strong>
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
+        </section>
+      )}
 
       <section className="sheet-block">
         <h2>Listeners</h2>
@@ -261,8 +354,10 @@ export function WorkedSheet({ state }: Props) {
         <section>
           <h2>Level at each listener</h2>
           <p className="sheet-note">
-            d is the straight-line 3D distance from speaker to ear. SPL = sensitivity + 10·log(power) −
-            20·log(d). Levels add as powers: total = 10·log(Σ 10^(L/10)).
+            d is the straight-line 3D distance from speaker to ear. Direct = sensitivity + 10·log(power) −
+            20·log(d) + off-aim loss. The off-aim loss is 0 dB on the aim, −6 dB at the edge of coverage and −12
+            dB behind. Levels add as powers: total = 10·log(Σ 10^(L/10)).
+            {state.reverbOn ? ' Each speaker’s direct level is combined with its reverberant level first.' : ''}
           </p>
           {reports.map((r) => (
             <ListenerWorking key={r.listener.id} report={r} state={state} />
@@ -287,12 +382,13 @@ export function WorkedSheet({ state }: Props) {
         <h2>Assumptions</h2>
         <ul className="sheet-assumptions">
           <li>
-            Direct sound only, in free field. Walls, reflections and reverb are not included, so real levels at the
-            back of a room are usually a little higher.
+            {state.reverbOn
+              ? 'Reverb is statistical (Sabine): one reverberant level for the whole room, from its volume, surface and average absorption. Individual reflections and echoes off walls are not modelled.'
+              : 'Room reverb is switched off: direct sound only, in free field. Real levels at the back of a room are usually a little higher.'}
           </li>
           <li>
-            Each speaker is a point source heard at its on-axis level in every direction; coverage angles are not
-            yet applied.
+            Each speaker is a point source. Its horizontal coverage angle and aim set the off-aim loss; vertical
+            coverage and tilt are not modelled.
           </li>
           <li>
             Levels are broadband (no frequency detail) and add as powers. Interference between speakers is

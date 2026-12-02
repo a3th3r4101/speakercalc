@@ -95,6 +95,9 @@ Use these formulas and no others. `log` means log10.
    - |θ| > h: `offAxisDb = −6 − 6 × (|θ| − h) / (180 − h)` (reaches −12 dB
      directly behind).
    - Vertical coverage and tilt are not modelled.
+   - Each placed speaker has a compass aim (`aimDeg`, default 0°, kept
+     0–360). θ is measured on the floor plan; a listener straight below the
+     speaker is on axis. "Aim at listener" sets the aim to that listener.
 5. **Combining levels**: `total = 10·log(Σ 10^(Lᵢ/10))`. This is power
    summation, so two equal levels give +3 dB. Never add dB directly, and
    never use +6 dB coherent summing.
@@ -104,7 +107,13 @@ Use these formulas and no others. `log` means log10.
    - `RT60 = 0.161 × V / (S × ᾱ)`. Display it in seconds to 2 dp.
    - Room constant `R = S·ᾱ / (1 − ᾱ)`.
    - Directivity `Q = 180 / asin(sin(H/2) × sin(V/2))`, using the speaker's
-     horizontal and vertical coverage angles.
+     horizontal and vertical coverage angles. Coverage above 180° counts as
+     180° (the formula breaks past that), so Q is never below 2.
+   - Room ceiling height defaults to 5 m (1–50 m), absorption to 0.2
+     (0.01–0.99), and reverb is on by default with a switch to turn it off.
+     With reverb off, levels are direct sound only.
+   - Arrival times and the echo/image checks use the direct sound only;
+     the reverberant field has no single arrival time.
    - Power level `Lw = sensitivity + 10·log(P) + 11 − 10·log(Q)`.
    - Reverberant level `Lrev = Lw + 10·log(4 / R)`, which is the same
      everywhere in the room.

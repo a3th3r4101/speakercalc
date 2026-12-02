@@ -13,7 +13,11 @@ function working(r: SpeakerRow): string {
   if (r.status === 'model-missing') return 'Model not in library: not counted'
   if (r.status === 'no-output' || r.splDb === null) return '0 W: no output, not counted'
   const clamp = r.formulaDistanceM !== r.distanceM ? ' (under 1 m counts as 1 m)' : ''
-  return `${r.model!.sensitivityDb} + 10·log(${r.powerW}) − 20·log(${r.formulaDistanceM.toFixed(2)}) = ${formatDb(r.splDb)}${clamp}`
+  const offAxis =
+    Math.abs(r.offAxisDb) < 0.005
+      ? ''
+      : ` − ${Math.abs(r.offAxisDb).toFixed(2)} (${r.offAxisAngleDeg.toFixed(1)}° off aim)`
+  return `Direct: ${r.model!.sensitivityDb} + 10·log(${r.powerW}) − 20·log(${r.formulaDistanceM.toFixed(2)})${offAxis} = ${formatDb(r.directDb!)}${clamp}`
 }
 
 export function ResultsPanel({ state }: Props) {
@@ -58,6 +62,11 @@ export function ResultsPanel({ state }: Props) {
           </p>
         )}
         {totalDb === null && <p className="hint">No speaker with output can be heard here.</p>}
+        {report.directTotalDb !== null && report.reverbTotalDb !== null && (
+          <p className="hint">
+            Direct sound {formatDb(report.directTotalDb)} + room reverb {formatDb(report.reverbTotalDb)}
+          </p>
+        )}
         {report.echoRisk && (
           <p className="warning" role="alert">
             <TriangleAlert size={16} aria-hidden="true" /> Echo risk: a speaker within 10 dB of the loudest
@@ -92,6 +101,11 @@ export function ResultsPanel({ state }: Props) {
                     {r.model ? `${r.model.model}, ${formatW(r.powerW)}` : 'model missing'}
                   </span>
                   <span className="row-working">{working(r)}</span>
+                  {r.reverbDb !== null && r.directDb !== null && (
+                    <span className="row-working">
+                      Reverb: {formatDb(r.reverbDb)}, so this speaker gives {formatDb(r.splDb!)}
+                    </span>
+                  )}
                   {r.arrivalMs !== null && (
                     <span className="row-working">
                       {r.role === 'delay' ? 'Delay' : 'Main'}: arrives at {formatMs(r.arrivalMs)} ({formatMs(r.delayMs)} delay
@@ -115,8 +129,8 @@ export function ResultsPanel({ state }: Props) {
       )}
 
       <p className="hint">
-        Direct sound only, using true 3D distances. Speaker coverage angles and room reverb are not
-        included yet. Arrival times use the speed of sound at {state.temperatureC} °C.
+        3D distances, horizontal coverage angles{state.reverbOn ? ' and Sabine room reverb' : '; room reverb is switched off'}.
+        Arrival times use the direct sound at {state.temperatureC} °C.
       </p>
     </section>
   )

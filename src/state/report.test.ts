@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { splAtDistanceDb } from '../acoustics/acoustics'
+import { combineLevelsDb, splAtDistanceDb } from '../acoustics/acoustics'
 import { delayForSpeaker } from '../acoustics/delays'
 import { expected, handCase, tolerance } from '../acoustics/handCases'
 import { delayRows, levelAt, listenerReport, loudnessMap, reverbSummary } from './report'
@@ -249,5 +249,16 @@ describe('coverage and reverb in the room', () => {
     const r = listenerReport(s, 'listener-1')!
     expect(r.echoRisk).toBe(false)
     expect(r.rows.every((row) => row.reverbDb !== null)).toBe(true)
+  })
+})
+
+describe('direct and reverb totals', () => {
+  it('splits the total into direct and reverb parts that combine back to it', () => {
+    const s = exerciseFourRoom({ type: 'setReverb', on: true })
+    const r = listenerReport(s, 'listener-1')!
+    expect(combineLevelsDb([r.directTotalDb!, r.reverbTotalDb!])).toBeCloseTo(r.totalDb!, 9)
+    const off = listenerReport(exerciseFourRoom({ type: 'setReverb', on: false }), 'listener-1')!
+    expect(off.reverbTotalDb).toBeNull()
+    expect(off.directTotalDb).toBeCloseTo(off.totalDb!, 9)
   })
 })

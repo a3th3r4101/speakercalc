@@ -99,3 +99,9 @@ export interface Point3 extends Point {
 export function distance3d(a: Point3, b: Point3): number {
   return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)
 }
+
+/** A unit step on the floor plan in the direction of a compass bearing (0° = +y, 90° = +x). */
+export function directionFromBearing(bearingDeg: number): Point {
+  const rad = (bearingDeg * Math.PI) / 180
+  return { x: Math.sin(rad), y: Math.cos(rad) }
+}

@@ -1,4 +1,4 @@
-import { TriangleAlert, Trash2 } from 'lucide-react'
+import { Crosshair, TriangleAlert, Trash2 } from 'lucide-react'
 import { modelName } from '../speakers/library'
 import {
   MAX_POWER_W,
@@ -40,6 +40,7 @@ export function SelectedSpeaker({ state, speaker, dispatch }: Props) {
   const { id } = speaker
   const model = findModel(state, speaker.modelId)
   const overRated = model !== undefined && speaker.powerW > model.powerContinuousW
+  const activeListener = state.listeners.find((l) => l.id === state.activeListenerId)
   const delay = speaker.role === 'delay' ? delayRows(state).find((r) => r.speakerId === id) : undefined
 
   return (
@@ -139,6 +140,28 @@ export function SelectedSpeaker({ state, speaker, dispatch }: Props) {
             {delay?.result ? '. The working is under Delay times.' : '. See Delay times for why.'}
           </p>
         </>
+      )}
+
+      <NumberField
+        label="Aim (°, 0 = up the plan, 90 = right)"
+        value={speaker.aimDeg}
+        step={5}
+        onCommit={(aimDeg) => dispatch({ type: 'setSpeakerAim', id, aimDeg })}
+      />
+      {activeListener && (
+        <button
+          type="button"
+          className="button"
+          onClick={() => dispatch({ type: 'aimAtListener', id, listenerId: activeListener.id })}
+        >
+          <Crosshair size={16} aria-hidden="true" /> Aim at {displayName(activeListener.name)}
+        </button>
+      )}
+      {model && (
+        <p className="hint">
+          Covers {model.coverageHorizontalDeg}° across: full level on its aim, 6 dB down at the edge of
+          coverage, 12 dB down behind.
+        </p>
       )}
 
       <NumberField

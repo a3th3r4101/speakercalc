@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import data from './hand-calculations.json'
 import { speedOfSoundMps, splAtDistanceDb } from './acoustics'
-import { distanceWorking, speedWorking, splWorking } from './working'
+import { expected as expectedValue, handCase as sharedCase, tolerance } from './handCases'
+import { roomConstantM2 } from './reverb'
+import { distanceWorking, reverbWorking, speedWorking, splWorking } from './working'
 
 function handCase(id: string) {
   const c = data.cases.find((x) => x.id === id)
@@ -44,5 +46,17 @@ describe('speed of sound working', () => {
     const w = speedWorking(20)
     expect(331.3 + w.temperatureTermMps).toBeCloseTo(w.speedMps, 9)
     expect(w.speedMps).toBeCloseTo(speedOfSoundMps(20), 9)
+  })
+})
+
+describe('reverb working', () => {
+  it('ends at the hand-checked reverberant level, with steps that add up', () => {
+    const i = sharedCase('reverb-level').inputs
+    const r = roomConstantM2({ widthM: i.widthM, lengthM: i.lengthM, heightM: i.heightM, absorption: i.absorption })
+    const w = reverbWorking(i.sensitivityDb, i.powerW, i.coverageHorizontalDeg, i.coverageVerticalDeg, r)
+    expect(Math.abs(w.reverbDb - expectedValue('reverb-level', 'reverbDb'))).toBeLessThanOrEqual(tolerance('db'))
+    expect(180 / w.asinDeg).toBeCloseTo(w.q, 9)
+    expect(i.sensitivityDb + w.powerTermDb + 11 - w.qTermDb).toBeCloseTo(w.powerLevelDb, 9)
+    expect(w.powerLevelDb + w.roomTermDb).toBeCloseTo(w.reverbDb, 9)
   })
 })
