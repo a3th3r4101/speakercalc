@@ -1,7 +1,7 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import { fitScale, gridStepM, roomToSvg, svgToRoom, type Point } from '../acoustics/geometry'
 import type { RoomAction, RoomState } from '../state/room'
-import { formatM } from './format'
+import { displayName, formatM } from './format'
 
 /** The drawing is laid out in this box; CSS then scales it to fit the screen. */
 const BOX_W = 800
@@ -74,10 +74,11 @@ export function RoomView({ state, dispatch }: Props) {
     }
   }
 
-  const xLines: number[] = []
-  for (let x = 0; x <= room.widthM + 1e-9; x += step) xLines.push(x)
-  const yLines: number[] = []
-  for (let y = 0; y <= room.lengthM + 1e-9; y += step) yLines.push(y)
+  // Line i sits at i × step (multiplying avoids drift from repeated adding).
+  const linesUpTo = (sideM: number) =>
+    Array.from({ length: Math.floor(sideM / step + 1e-9) + 1 }, (_, i) => i * step)
+  const xLines = linesUpTo(room.widthM)
+  const yLines = linesUpTo(room.lengthM)
 
   const origin = roomToSvg({ x: 0, y: 0 }, scale)
   const topRight = roomToSvg({ x: room.widthM, y: room.lengthM }, scale)
@@ -156,7 +157,7 @@ export function RoomView({ state, dispatch }: Props) {
             tabIndex={0}
             role="button"
             aria-pressed={selected}
-            aria-label={`${s.name} at ${formatM(s.xM)} across, ${formatM(s.yM)} along. Drag or use arrow keys to move, Delete to remove.`}
+            aria-label={`${displayName(s.name)} at ${formatM(s.xM)} across, ${formatM(s.yM)} along. Drag or use arrow keys to move, Delete to remove.`}
             onPointerDown={(e) => startDrag(e, s.id, at)}
             onPointerMove={moveDrag}
             onPointerUp={endDrag}
@@ -185,7 +186,7 @@ export function RoomView({ state, dispatch }: Props) {
               rx={2}
             />
             <text className="speaker-label" x={p.x} y={p.y - SPEAKER_PX / 2 - 10} textAnchor="middle">
-              {s.name}
+              {displayName(s.name)}
             </text>
           </g>
         )

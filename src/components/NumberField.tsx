@@ -3,7 +3,7 @@ import { useId, useState } from 'react'
 interface Props {
   label: string
   value: number
-  /** Called with the new number when the text is a valid number. */
+  /** Called with the new number once the user presses Enter or leaves the box. */
   onCommit: (n: number) => void
   /** Returns an error message for a number we should not accept, or null. */
   validate?: (n: number) => string | null
@@ -13,32 +13,35 @@ interface Props {
 }
 
 /**
- * A number input that lets the user type freely (including an empty box
- * while editing). Only valid numbers are sent on; a bad one shows a message.
+ * A number input that lets the user type freely. Nothing is applied while
+ * typing (so typing "25" never passes through "2"); the number is applied
+ * on Enter or when the box loses focus. Escape, or leaving the box with a bad
+ * number, puts the old value back.
  */
 export function NumberField({ label, value, onCommit, validate, step, min, max }: Props) {
   const id = useId()
   const [text, setText] = useState(String(value))
   const [shown, setShown] = useState(value)
-  const [error, setError] = useState<string | null>(null)
 
   // When the value changes from outside (dragging, clamping), show it.
   if (value !== shown) {
     setShown(value)
     setText(String(value))
-    setError(null)
   }
 
-  function handleChange(next: string) {
-    setText(next)
-    const n = Number(next)
-    if (next.trim() === '' || !Number.isFinite(n)) {
-      setError('Enter a number')
+  const n = Number(text)
+  const error =
+    text.trim() === '' || !Number.isFinite(n) ? 'Enter a number' : (validate?.(n) ?? null)
+
+  function commit() {
+    if (error) {
+      setText(String(value))
       return
     }
-    const problem = validate?.(n) ?? null
-    setError(problem)
-    if (!problem) onCommit(n)
+    if (n !== value) onCommit(n)
+    // If the parent clamps or ignores the number, show what it really kept.
+    setText(String(value))
+    setShown(Number.NaN)
   }
 
   return (
@@ -54,10 +57,11 @@ export function NumberField({ label, value, onCommit, validate, step, min, max }
         max={max}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
-        onChange={(e) => handleChange(e.target.value)}
-        onBlur={() => {
-          setText(String(value))
-          setError(null)
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit()
+          if (e.key === 'Escape') setText(String(value))
         }}
       />
       {error && (

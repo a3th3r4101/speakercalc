@@ -3,3 +3,8 @@
 export function formatM(n: number): string {
   return `${n.toFixed(2)} m`
 }
+
+/** A speaker's name for labels; a blank name shows as "(no name)". */
+export function displayName(name: string): string {
+  return name.trim() || '(no name)'
+}

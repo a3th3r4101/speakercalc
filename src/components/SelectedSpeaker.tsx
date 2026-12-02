@@ -1,6 +1,7 @@
 import { Trash2 } from 'lucide-react'
 import type { PlacedSpeaker, RoomAction } from '../state/room'
 import { NumberField } from './NumberField'
+import { displayName } from './format'
 
 interface Props {
   speaker: PlacedSpeaker | undefined
@@ -20,8 +21,8 @@ export function SelectedSpeaker({ speaker, dispatch }: Props) {
   }
   const { id } = speaker
   return (
-    <section className="panel" aria-label={`Selected: ${speaker.name}`}>
-      <h2>Selected: {speaker.name}</h2>
+    <section className="panel" aria-label={`Selected: ${displayName(speaker.name)}`}>
+      <h2>Selected: {displayName(speaker.name)}</h2>
       <div className="field">
         <label htmlFor="speaker-name">Name</label>
         <input
