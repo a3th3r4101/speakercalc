@@ -1,8 +1,9 @@
 /**
  * Level at one listener from several speakers: direct sound with
- * horizontal coverage (rule 4), plus optional Sabine reverb (rule 6).
+ * horizontal coverage (rule 4), plus optional Sabine reverb (rule 6), each
+ * raised or lowered by the speaker's level trim.
  */
-import { combineLevelsDb, splAtDistanceDb } from './acoustics'
+import { combineLevelsDb, powerForIncreaseW, splAtDistanceDb } from './acoustics'
 import { offAxisAngleDeg, offAxisDb } from './coverage'
 import { distance3d, type Point3 } from './geometry'
 import { directivityQ, powerLevelDb, reverbLevelDb } from './reverb'
@@ -20,6 +21,16 @@ export interface SoundSource {
   coverageHorizontalDeg?: number
   /** Needed, with the horizontal coverage, for the directivity Q in the reverb sum. */
   coverageVerticalDeg?: number
+  /**
+   * Level trim in dB (a fader on the processor), added to both the direct and
+   * reverberant level. Same as driving the speaker with power × 10^(trim/10).
+   */
+  trimDb?: number
+}
+
+/** The power a speaker is really driven with once its trim is applied, W. */
+export function effectivePowerW(powerW: number, trimDb: number): number {
+  return powerForIncreaseW(powerW, trimDb)
 }
 
 export interface LevelOptions {
@@ -53,7 +64,7 @@ export interface ListenerLevels {
 export function sourceReverbDb(s: SoundSource, roomConstantM2: number): number | null {
   if (s.powerW <= 0 || s.coverageHorizontalDeg === undefined || s.coverageVerticalDeg === undefined) return null
   const q = directivityQ(s.coverageHorizontalDeg, s.coverageVerticalDeg)
-  return reverbLevelDb(powerLevelDb(s.sensitivityDb, s.powerW, q), roomConstantM2)
+  return reverbLevelDb(powerLevelDb(s.sensitivityDb, s.powerW, q), roomConstantM2) + (s.trimDb ?? 0)
 }
 
 export function listenerLevels(
@@ -69,7 +80,7 @@ export function listenerLevels(
     if (s.powerW <= 0) {
       return { id: s.id, distanceM, offAxisAngleDeg: angle, offAxisDb: loss, directDb: null, reverbDb: null, splDb: null }
     }
-    const directDb = splAtDistanceDb(s.sensitivityDb, s.powerW, distanceM) + loss
+    const directDb = splAtDistanceDb(s.sensitivityDb, s.powerW, distanceM) + loss + (s.trimDb ?? 0)
     const reverbDb = options.roomConstantM2 === undefined ? null : sourceReverbDb(s, options.roomConstantM2)
     const splDb = reverbDb === null ? directDb : combineLevelsDb([directDb, reverbDb])
     return { id: s.id, distanceM, offAxisAngleDeg: angle, offAxisDb: loss, directDb, reverbDb, splDb }

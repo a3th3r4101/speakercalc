@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import data from './hand-calculations.json'
 import { splAtDistanceDb } from './acoustics'
 import { expected, handCase, tolerance } from './handCases'
-import { listenerLevels, type SoundSource } from './levels'
+import { effectivePowerW, listenerLevels, type SoundSource } from './levels'
 import { roomConstantM2 } from './reverb'
 
 /** Expected numbers come from hand-calculations.json, never typed in here. */
@@ -120,5 +120,41 @@ describe('reverb at a listener (rule 6)', () => {
     const r = listenerLevels([s], { x: 5, y: 5, z: 1.7 }, { roomConstantM2: 450 })
     expect(r.sources[0].reverbDb).toBeNull()
     expect(r.totalDb).toBeNull()
+  })
+})
+
+describe('level trim', () => {
+  const base: SoundSource = {
+    id: 's',
+    sensitivityDb: 97,
+    powerW: 100,
+    coverageHorizontalDeg: 90,
+    coverageVerticalDeg: 60,
+    position: { x: 0, y: 0, z: 1.7 },
+    aimDeg: 0,
+  }
+  const ear = { x: 0, y: 8, z: 1.7 }
+
+  it('raises the direct and reverberant level by exactly the trim', () => {
+    const plain = listenerLevels([base], ear, { roomConstantM2: 450 }).sources[0]
+    const up = listenerLevels([{ ...base, trimDb: 3 }], ear, { roomConstantM2: 450 }).sources[0]
+    expect(up.directDb! - plain.directDb!).toBeCloseTo(3, 9)
+    expect(up.reverbDb! - plain.reverbDb!).toBeCloseTo(3, 9)
+  })
+
+  it('is the same as driving the speaker with power × 10^(trim/10)', () => {
+    for (const trimDb of [-12, -3, 0, 4.5]) {
+      const trimmed = listenerLevels([{ ...base, trimDb }], ear, { roomConstantM2: 450 }).totalDb!
+      const powered = listenerLevels([{ ...base, powerW: effectivePowerW(100, trimDb) }], ear, { roomConstantM2: 450 }).totalDb!
+      expect(trimmed).toBeCloseTo(powered, 9)
+    }
+  })
+
+  it('makes a 10 dB trim ten times the power', () => {
+    expect(effectivePowerW(100, 10)).toBeCloseTo(1000, 9)
+  })
+
+  it('does nothing to a speaker with no output', () => {
+    expect(listenerLevels([{ ...base, powerW: 0, trimDb: 6 }], ear).totalDb).toBeNull()
   })
 })
