@@ -1,7 +1,7 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import { fitScale, gridStepM, roomToSvg, svgToRoom, type Point } from '../acoustics/geometry'
-import type { RoomAction, RoomState } from '../state/room'
-import { displayName, formatM } from './format'
+import { findModel, type RoomAction, type RoomState } from '../state/room'
+import { displayName, formatM, formatW } from './format'
 
 /** The drawing is laid out in this box; CSS then scales it to fit the screen. */
 const BOX_W = 800
@@ -150,6 +150,13 @@ export function RoomView({ state, dispatch }: Props) {
         const at = { x: s.xM, y: s.yM }
         const p = roomToSvg(at, scale)
         const selected = s.id === selectedId
+        const model = findModel(state, s.modelId)
+        const overRated = model !== undefined && s.powerW > model.powerContinuousW
+        const detail = [
+          model ? model.model : 'model missing',
+          s.powerW === 0 ? 'no output' : formatW(s.powerW),
+          ...(overRated ? ['over rating'] : []),
+        ].join(', ')
         return (
           <g
             key={s.id}
@@ -157,7 +164,7 @@ export function RoomView({ state, dispatch }: Props) {
             tabIndex={0}
             role="button"
             aria-pressed={selected}
-            aria-label={`${displayName(s.name)} at ${formatM(s.xM)} across, ${formatM(s.yM)} along. Drag or use arrow keys to move, Delete to remove.`}
+            aria-label={`${displayName(s.name)}, ${detail}, at ${formatM(s.xM)} across, ${formatM(s.yM)} along. Drag or use arrow keys to move, Delete to remove.`}
             onPointerDown={(e) => startDrag(e, s.id, at)}
             onPointerMove={moveDrag}
             onPointerUp={endDrag}
@@ -185,8 +192,16 @@ export function RoomView({ state, dispatch }: Props) {
               height={SPEAKER_PX}
               rx={2}
             />
-            <text className="speaker-label" x={p.x} y={p.y - SPEAKER_PX / 2 - 10} textAnchor="middle">
+            <text className="speaker-label" x={p.x} y={p.y - SPEAKER_PX / 2 - 22} textAnchor="middle">
               {displayName(s.name)}
+            </text>
+            <text
+              className={`speaker-detail${overRated || !model ? ' is-warning' : ''}`}
+              x={p.x}
+              y={p.y - SPEAKER_PX / 2 - 8}
+              textAnchor="middle"
+            >
+              {detail}
             </text>
           </g>
         )

@@ -142,7 +142,19 @@ Use these formulas and no others. `log` means log10.
   these ranges: sensitivity 70–115 dB, power 1–20000 W, max SPL 80–160 dB,
   impedance 2–32 Ω, coverage 5–360°. **Reject only the bad speakers**, load
   the good ones, and list each problem as speaker + field + reason. A broken
-  file (not valid JSON) shows a clear message and never crashes the app.
+  file (not valid JSON, no `speakers` list, empty, over 1 MB) shows a clear
+  message and never crashes the app. `description` is optional.
+- The app starts with `data/speakers.example.json`, labelled as made-up
+  figures. An import **replaces** the library, unless nothing in it is
+  usable. Then the current library stays.
+- New speakers use the model picked in the library, at its rated
+  continuous power. Power per speaker is 0–20000 W, and 0 W means "no
+  output". Power above the model's rating is allowed but shown as a
+  warning.
+- A placed speaker whose model is not in the current library is kept and
+  flagged "model missing" until the user picks a model.
+- `data/speakers.broken.example.json` is a deliberately bad file for trying
+  the error messages.
 
 ## How we work
 

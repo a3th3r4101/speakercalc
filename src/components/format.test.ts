@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { displayName, formatM } from './format'
+import { displayName, formatM, formatW } from './format'
 
 describe('formatM', () => {
   it('shows metres to 2 decimal places', () => {
@@ -13,5 +13,12 @@ describe('displayName', () => {
     expect(displayName('')).toBe('(no name)')
     expect(displayName('   ')).toBe('(no name)')
     expect(displayName('Main L')).toBe('Main L')
+  })
+})
+
+describe('formatW', () => {
+  it('shows watts with no decimals', () => {
+    expect(formatW(300)).toBe('300 W')
+    expect(formatW(794.3)).toBe('794 W')
   })
 })

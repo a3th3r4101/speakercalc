@@ -8,3 +8,8 @@ export function formatM(n: number): string {
 export function displayName(name: string): string {
   return name.trim() || '(no name)'
 }
+
+/** Watts to 0 decimal places. */
+export function formatW(n: number): string {
+  return `${n.toFixed(0)} W`
+}

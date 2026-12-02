@@ -1,5 +1,6 @@
 import { useReducer } from 'react'
 import { Plus, Ruler, Speaker } from 'lucide-react'
+import { LibraryPanel } from './components/LibraryPanel'
 import { NumberField } from './components/NumberField'
 import { RoomView } from './components/RoomView'
 import { SelectedSpeaker } from './components/SelectedSpeaker'
@@ -26,7 +27,8 @@ function App() {
 
       <div className="layout">
         <aside className="sidebar">
-          <SelectedSpeaker speaker={selected} dispatch={dispatch} />
+          <LibraryPanel state={state} dispatch={dispatch} />
+          <SelectedSpeaker state={state} speaker={selected} dispatch={dispatch} />
         </aside>
 
         <section className="panel room-panel">

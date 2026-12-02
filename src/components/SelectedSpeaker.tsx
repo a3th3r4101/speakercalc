@@ -1,25 +1,43 @@
-import { Trash2 } from 'lucide-react'
-import type { PlacedSpeaker, RoomAction } from '../state/room'
+import { TriangleAlert, Trash2 } from 'lucide-react'
+import { modelName } from '../speakers/library'
+import {
+  MAX_POWER_W,
+  MIN_POWER_W,
+  findModel,
+  isValidPowerW,
+  type PlacedSpeaker,
+  type RoomAction,
+  type RoomState,
+} from '../state/room'
 import { NumberField } from './NumberField'
-import { displayName } from './format'
+import { displayName, formatW } from './format'
 
 interface Props {
+  state: RoomState
   speaker: PlacedSpeaker | undefined
   dispatch: (a: RoomAction) => void
 }
 
-export function SelectedSpeaker({ speaker, dispatch }: Props) {
+function powerError(n: number): string | null {
+  return isValidPowerW(n) ? null : `Use ${MIN_POWER_W} to ${MAX_POWER_W} W`
+}
+
+export function SelectedSpeaker({ state, speaker, dispatch }: Props) {
   if (!speaker) {
     return (
       <section className="panel">
         <h2>Selected speaker</h2>
         <p className="hint">
-          Select a speaker in the room to rename it, set its exact position or remove it.
+          Select a speaker in the room to rename it, change its model or power, set its exact
+          position or remove it.
         </p>
       </section>
     )
   }
   const { id } = speaker
+  const model = findModel(state, speaker.modelId)
+  const overRated = model !== undefined && speaker.powerW > model.powerContinuousW
+
   return (
     <section className="panel" aria-label={`Selected: ${displayName(speaker.name)}`}>
       <h2>Selected: {displayName(speaker.name)}</h2>
@@ -32,6 +50,56 @@ export function SelectedSpeaker({ speaker, dispatch }: Props) {
           onChange={(e) => dispatch({ type: 'renameSpeaker', id, name: e.target.value })}
         />
       </div>
+
+      <div className="field">
+        <label htmlFor="speaker-model">Model</label>
+        <select
+          id="speaker-model"
+          value={speaker.modelId}
+          aria-invalid={model ? undefined : true}
+          onChange={(e) => dispatch({ type: 'setSpeakerModel', id, modelId: e.target.value })}
+        >
+          {!model && (
+            <option value={speaker.modelId} disabled>
+              Not in library: {speaker.modelId}
+            </option>
+          )}
+          {state.library.map((m) => (
+            <option key={m.id} value={m.id}>
+              {modelName(m)}
+            </option>
+          ))}
+        </select>
+      </div>
+      {model ? (
+        <p className="hint">
+          {model.sensitivityDb} dB (1 W / 1 m), rated {formatW(model.powerContinuousW)} continuous, max{' '}
+          {model.maxSplDb} dB
+        </p>
+      ) : (
+        <p className="warning" role="alert">
+          <TriangleAlert size={16} aria-hidden="true" /> This speaker’s model is not in the current
+          library. Pick a model.
+        </p>
+      )}
+
+      <NumberField
+        label="Power (W)"
+        value={speaker.powerW}
+        min={MIN_POWER_W}
+        max={MAX_POWER_W}
+        step={1}
+        validate={powerError}
+        onCommit={(powerW) => dispatch({ type: 'setSpeakerPower', id, powerW })}
+      />
+      {overRated && (
+        <p className="warning" role="alert">
+          <TriangleAlert size={16} aria-hidden="true" /> {formatW(speaker.powerW)} is over this
+          model’s rated {formatW(model.powerContinuousW)} continuous.
+        </p>
+      )}
+      {speaker.powerW === 0 && <p className="hint">0 W means this speaker has no output.</p>}
+
       <div className="field-row">
         <NumberField
           label="Across, x (m)"
