@@ -18,9 +18,17 @@
   --wall: #1c1f24;
   --speaker: #c62828;
   --error: #b3261e;
-  --listener: #1565c0;
+  --listener: #1c1f24;
   --listener-fill: #ffffff;
   --delay: #2b2f36;
+  /* Loudness map: one blue ramp, quiet = light, loud = dark. */
+  --map-0: #cce3fd;
+  --map-1: #9dc8f7;
+  --map-2: #6aabf1;
+  --map-3: #338ced;
+  --map-4: #2370cd;
+  --map-5: #1757ac;
+  --map-6: #0e3d7e;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -38,9 +46,17 @@
     --wall: #e8eaed;
     --speaker: #ef6b6b;
     --error: #ff8a80;
-    --listener: #6ea8ff;
+    --listener: #e8eaed;
     --listener-fill: #1a1e24;
     --delay: #c9ced6;
+    /* Same ramp, anchor flipped: quiet recedes into the dark floor, loud is light. */
+    --map-0: #0e3d7e;
+    --map-1: #1757ac;
+    --map-2: #2370cd;
+    --map-3: #338ced;
+    --map-4: #6aabf1;
+    --map-5: #9dc8f7;
+    --map-6: #cce3fd;
   }
 }
 
@@ -464,6 +480,52 @@ h2 {
   fill: var(--muted) !important;
 }
 
+/* Loudness map */
+.map-band-0 { fill: var(--map-0); background: var(--map-0); }
+.map-band-1 { fill: var(--map-1); background: var(--map-1); }
+.map-band-2 { fill: var(--map-2); background: var(--map-2); }
+.map-band-3 { fill: var(--map-3); background: var(--map-3); }
+.map-band-4 { fill: var(--map-4); background: var(--map-4); }
+.map-band-5 { fill: var(--map-5); background: var(--map-5); }
+.map-band-6 { fill: var(--map-6); background: var(--map-6); }
+
+.map-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.map-legend-title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.map-swatches {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-swatches li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.map-swatch {
+  display: inline-block;
+  width: 1.1rem;
+  height: 0.8rem;
+  border-radius: 2px;
+  border: 1px solid var(--border);
+}
+
 /* Results */
 .results-column {
   display: flex;
@@ -584,7 +646,7 @@ h2 {
     --wall: #000000;
     --speaker: #c62828;
     --delay: #2b2f36;
-    --listener: #1565c0;
+    --listener: #000000;
     --listener-fill: #ffffff;
     --error: #b3261e;
   }
@@ -687,4 +749,44 @@ h2 {
     margin: 1mm 0;
     padding-left: 5mm;
   }
+}
+
+/* A halo in the floor colour keeps labels readable over the loudness map. */
+.speaker-label,
+.speaker-detail,
+.path-label,
+.room-empty {
+  paint-order: stroke;
+  stroke: var(--floor);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+/* Precedence demo */
+.field input[type='range'] {
+  padding: 0;
+  border: none;
+  accent-color: var(--accent);
+}
+
+.demo-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.demo-presets .button {
+  font-weight: 500;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.demo-expect {
+  margin: 0;
+  font-weight: 600;
+}
+
+.button[aria-pressed='true']:not(.primary) {
+  border-color: var(--focus);
+  box-shadow: inset 0 0 0 1px var(--focus);
 }

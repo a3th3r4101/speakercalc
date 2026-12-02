@@ -49,6 +49,14 @@ with a calculator.
   assumptions. Update that list whenever the model changes.
 - Shapes, so the plan works in black and white: main speaker = square,
   delay speaker = diamond, listener = circle.
+- Loudness map (`src/acoustics/heatmap.ts`): combined direct level at 1.7 m
+  ear height, at most 60 cells on the long side, never smaller than 0.25 m.
+  Colours are one blue ramp (light = quiet, flipped in dark mode) in seven
+  3 dB bands centred on the room's median level, with the dB numbers in
+  the legend and an exact readout under the pointer. Never use a rainbow.
+- Browser audio (Web Audio API) lives in `src/audio/`. The precedence demo
+  plays the main speaker in the left ear and the delay speaker in the
+  right ear, at a low master volume, for headphones.
 - The room drawing uses one scale (pixels per metre) for both axes, from
   `fitScale` in `geometry.ts`. Convert between metres and pixels only with
   `roomToSvg` / `svgToRoom`.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { splAtDistanceDb } from '../acoustics/acoustics'
 import { delayForSpeaker } from '../acoustics/delays'
-import { delayRows, listenerReport } from './report'
+import { delayRows, levelAt, listenerReport, loudnessMap } from './report'
 import { initialRoomState, roomReducer, type RoomAction, type RoomState } from './room'
 
 function run(...actions: RoomAction[]): RoomState {
@@ -185,5 +185,23 @@ describe('delay speakers whose delay cannot be worked out', () => {
     expect(row.delayMs).toBe(0)
     const ok = listenerReport(exerciseFourRoom(), 'listener-1')!.rows.find((r) => r.speakerId === 'speaker-2')!
     expect(ok.delayUnset).toBe(false)
+  })
+})
+
+describe('loudness map', () => {
+  it('matches a listener at standing height at the same spot', () => {
+    const s = exerciseOneRoom()
+    const listener = listenerReport(s, 'listener-1')!
+    // Listener A stands at 1.7 m, the map's ear height.
+    expect(levelAt(s, 10, 6)).toBeCloseTo(listener.totalDb!, 9)
+  })
+
+  it('covers the whole room and leaves out speakers with a missing model', () => {
+    const s = exerciseOneRoom()
+    const map = loudnessMap(s)
+    expect(map.levels).toHaveLength(map.cols * map.rows)
+    const other = { ...initialRoomState.library[1], id: 'only-model' }
+    const missing = roomReducer(s, { type: 'loadLibrary', models: [other], source: 'x.json' })
+    expect(loudnessMap(missing).levels.every((l) => l === null)).toBe(true)
   })
 })

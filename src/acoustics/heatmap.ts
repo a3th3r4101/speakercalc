@@ -11,12 +11,10 @@ export const MAX_CELLS_LONG_SIDE = 60
 /** Cells are never smaller than this, in metres. */
 export const MIN_CELL_M = 0.25
 
-/**
- * Lower edges of the colour bands, in dB. Band 0 is below the first edge,
- * the last band is at or above the last edge. 5 dB steps, with 85 dB (the
- * hearing warning) as an edge.
- */
-export const BAND_EDGES_DB = [75, 80, 85, 90, 95, 100] as const
+/** Width of each colour band: 3 dB, double or half the power. */
+export const BAND_STEP_DB = 3
+/** Seven bands, so six edges. */
+export const BAND_COUNT = 7
 
 export interface LevelGrid {
   cols: number
@@ -49,9 +47,23 @@ export function levelGrid(room: RoomSize, sources: readonly SoundSource[], earHe
   return { ...shape, levels }
 }
 
-/** Which colour band a level falls in: 0 (quietest) to BAND_EDGES_DB.length (loudest). */
-export function bandIndex(levelDb: number): number {
+/**
+ * Lower edges of the colour bands for this map, in dB: 3 dB steps on whole
+ * multiples of 3, centred on the room's typical (median) level, so the map
+ * shows how even the coverage is at any volume. Band 0 is below the first
+ * edge; the last band is at or above the last edge.
+ */
+export function bandEdges(levels: readonly (number | null)[]): number[] {
+  const heard = levels.filter((l): l is number => l !== null).sort((a, b) => a - b)
+  const median = heard.length > 0 ? heard[Math.floor(heard.length / 2)] : 90
+  const base = Math.round(median / BAND_STEP_DB) * BAND_STEP_DB
+  const half = Math.floor((BAND_COUNT - 1) / 2)
+  return Array.from({ length: BAND_COUNT - 1 }, (_, i) => base + (i - half) * BAND_STEP_DB)
+}
+
+/** Which colour band a level falls in: 0 (quietest) to edges.length (loudest). */
+export function bandIndex(levelDb: number, edges: readonly number[]): number {
   let band = 0
-  for (const edge of BAND_EDGES_DB) if (levelDb >= edge) band++
+  for (const edge of edges) if (levelDb >= edge) band++
   return band
 }

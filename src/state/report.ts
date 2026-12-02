@@ -5,9 +5,10 @@
 import { MIN_DISTANCE_M, speedOfSoundMps } from '../acoustics/acoustics'
 import { arrivalTimeMs, delayForSpeaker, hearingChecks, type Arrival, type DelayResult } from '../acoustics/delays'
 import { distance3d, type Point3 } from '../acoustics/geometry'
+import { levelGrid, type LevelGrid } from '../acoustics/heatmap'
 import { HEARING_WARNING_DB, listenerLevels, type SoundSource } from '../acoustics/levels'
 import type { SpeakerModel } from '../speakers/library'
-import { findModel, type Listener, type PlacedSpeaker, type RoomState, type SpeakerRole } from './room'
+import { DEFAULT_EAR_HEIGHT_M, findModel, type Listener, type PlacedSpeaker, type RoomState, type SpeakerRole } from './room'
 
 function speakerPoint(s: PlacedSpeaker): Point3 {
   return { x: s.xM, y: s.yM, z: s.heightM }
@@ -87,6 +88,28 @@ export function unsetDelayIds(state: RoomState): Set<string> {
 
 // ---------------------------------------------------------------- levels
 
+/** Every placed speaker that can be calculated. Speakers whose model is missing are left out. */
+export function soundSources(state: RoomState): SoundSource[] {
+  const sources: SoundSource[] = []
+  for (const s of state.speakers) {
+    const model = findModel(state, s.modelId)
+    if (model) {
+      sources.push({ id: s.id, sensitivityDb: model.sensitivityDb, powerW: s.powerW, position: speakerPoint(s) })
+    }
+  }
+  return sources
+}
+
+/** The loudness map at standing ear height. */
+export function loudnessMap(state: RoomState): LevelGrid {
+  return levelGrid(state.room, soundSources(state), DEFAULT_EAR_HEIGHT_M)
+}
+
+/** Combined level at one spot at standing ear height, or null if nothing is heard. */
+export function levelAt(state: RoomState, xM: number, yM: number): number | null {
+  return listenerLevels(soundSources(state), { x: xM, y: yM, z: DEFAULT_EAR_HEIGHT_M }).totalDb
+}
+
 export interface SpeakerRow {
   speakerId: string
   name: string
@@ -127,15 +150,7 @@ export function listenerReport(state: RoomState, listenerId: string): ListenerRe
   const delays = appliedDelaysMs(state)
   const unset = unsetDelayIds(state)
 
-  // Speakers whose model is missing cannot be calculated, so they are not sources.
-  const sources: SoundSource[] = []
-  for (const s of state.speakers) {
-    const model = findModel(state, s.modelId)
-    if (model) {
-      sources.push({ id: s.id, sensitivityDb: model.sensitivityDb, powerW: s.powerW, position: speakerPoint(s) })
-    }
-  }
-  const levels = listenerLevels(sources, ear)
+  const levels = listenerLevels(soundSources(state), ear)
 
   const rows: SpeakerRow[] = state.speakers.map((s) => {
     const model = findModel(state, s.modelId)

@@ -1,8 +1,9 @@
-import { useReducer } from 'react'
-import { Plus, Printer, Ruler, Speaker, UserPlus } from 'lucide-react'
+import { useReducer, useState } from 'react'
+import { Layers, Plus, Printer, Ruler, Speaker, UserPlus } from 'lucide-react'
 import { LibraryPanel } from './components/LibraryPanel'
 import { NumberField } from './components/NumberField'
 import { DelayPanel } from './components/DelayPanel'
+import { PrecedenceDemo } from './components/PrecedenceDemo'
 import { ResultsPanel } from './components/ResultsPanel'
 import { RoomView } from './components/RoomView'
 import { SelectedListener } from './components/SelectedListener'
@@ -17,6 +18,7 @@ function roomSideError(n: number): string | null {
 
 function App() {
   const [state, dispatch] = useReducer(roomReducer, initialRoomState)
+  const [showMap, setShowMap] = useState(false)
   const selected = state.speakers.find((s) => s.id === state.selectedId)
   const selectedListener = state.listeners.find((l) => l.id === state.selectedId)
 
@@ -33,6 +35,9 @@ function App() {
           </button>
           <button type="button" className="button" onClick={() => dispatch({ type: 'addListener' })}>
             <UserPlus size={16} aria-hidden="true" /> Add listener
+          </button>
+          <button type="button" className="button" aria-pressed={showMap} onClick={() => setShowMap((v) => !v)}>
+            <Layers size={16} aria-hidden="true" /> {showMap ? 'Hide' : 'Show'} loudness map
           </button>
           <button type="button" className="button" onClick={() => window.print()}>
             <Printer size={16} aria-hidden="true" /> Print worked sheet
@@ -86,7 +91,7 @@ function App() {
               />
             </div>
           </div>
-          <RoomView state={state} dispatch={dispatch} />
+          <RoomView state={state} dispatch={dispatch} showMap={showMap} />
           <p className="hint">
             Drag a speaker (square: main, diamond: delay) or listener (circle) to move it. With one selected, arrow keys
             nudge it 0.1 m (Shift: 1 m) and Delete removes it.
@@ -96,6 +101,7 @@ function App() {
         <div className="results-column">
           <ResultsPanel state={state} />
           <DelayPanel state={state} />
+          <PrecedenceDemo offsetMs={state.offsetMs} />
         </div>
       </div>
     </div>

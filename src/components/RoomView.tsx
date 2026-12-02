@@ -1,8 +1,9 @@
-import { useRef, type KeyboardEvent, type PointerEvent } from 'react'
+import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { BAND_COUNT, bandEdges, bandIndex } from '../acoustics/heatmap'
 import { fitScale, gridStepM, roomToSvg, svgToRoom, type Point } from '../acoustics/geometry'
-import { appliedDelaysMs, listenerReport, unsetDelayIds } from '../state/report'
+import { appliedDelaysMs, levelAt, listenerReport, loudnessMap, unsetDelayIds } from '../state/report'
 import { findModel, type RoomAction, type RoomState } from '../state/room'
-import { displayName, formatM, formatMs, formatW } from './format'
+import { displayName, formatDb, formatM, formatMs, formatW } from './format'
 
 /** The drawing is laid out in this box; CSS then scales it to fit the screen. */
 const BOX_W = 800
@@ -20,9 +21,18 @@ function moveAction(kind: Kind, id: string, xM: number, yM: number): RoomAction 
 interface Props {
   state: RoomState
   dispatch: (a: RoomAction) => void
+  /** Shade the room by predicted level (the loudness map). */
+  showMap?: boolean
 }
 
-export function RoomView({ state, dispatch }: Props) {
+/** "< 87", "87–90", ..., "≥ 102" */
+function bandLabel(band: number, edges: readonly number[]): string {
+  if (band === 0) return `< ${edges[0]}`
+  if (band === edges.length) return `≥ ${edges[edges.length - 1]}`
+  return `${edges[band - 1]}–${edges[band]}`
+}
+
+export function RoomView({ state, dispatch, showMap = false }: Props) {
   const { room, speakers, listeners, selectedId } = state
   const svgRef = useRef<SVGSVGElement>(null)
   /** Pointer position minus item position at the start of a drag, in metres. */
@@ -36,6 +46,50 @@ export function RoomView({ state, dispatch }: Props) {
   const step = gridStepM(room)
   const report = state.activeListenerId ? listenerReport(state, state.activeListenerId) : null
   const delays = appliedDelaysMs(state)
+  const [probe, setProbe] = useState<{ x: number; y: number; level: number | null } | null>(null)
+
+  // Loudness map as horizontal runs of cells in the same band (far fewer shapes than one per cell).
+  const mapRuns: { key: string; x: number; y: number; w: number; h: number; band: number }[] = []
+  let edges: number[] = []
+  if (showMap) {
+    const map = loudnessMap(state)
+    edges = bandEdges(map.levels)
+    for (let r = 0; r < map.rows; r++) {
+      let c = 0
+      while (c < map.cols) {
+        const level = map.levels[r * map.cols + c]
+        const band = level === null ? -1 : bandIndex(level, edges)
+        let end = c + 1
+        while (end < map.cols) {
+          const next = map.levels[r * map.cols + end]
+          if ((next === null ? -1 : bandIndex(next, edges)) !== band) break
+          end++
+        }
+        if (band >= 0) {
+          const topLeft = roomToSvg({ x: c * map.cellWM, y: (r + 1) * map.cellLM }, scale)
+          mapRuns.push({
+            key: `${r}-${c}`,
+            x: topLeft.x,
+            y: topLeft.y,
+            w: (end - c) * map.cellWM * scale.pxPerM,
+            h: map.cellLM * scale.pxPerM,
+            band,
+          })
+        }
+        c = end
+      }
+    }
+  }
+
+  function handleProbe(e: PointerEvent<SVGSVGElement>) {
+    if (!showMap) return
+    const p = pointerToRoom(e)
+    if (!p || p.x < 0 || p.y < 0 || p.x > room.widthM || p.y > room.lengthM) {
+      setProbe(null)
+      return
+    }
+    setProbe({ x: p.x, y: p.y, level: levelAt(state, p.x, p.y) })
+  }
   const unset = unsetDelayIds(state)
 
   /** Mouse/touch position in room metres. */
@@ -95,6 +149,7 @@ export function RoomView({ state, dispatch }: Props) {
   const topRight = roomToSvg({ x: room.widthM, y: room.lengthM }, scale)
 
   return (
+    <>
     <svg
       ref={svgRef}
       className="room"
@@ -102,9 +157,20 @@ export function RoomView({ state, dispatch }: Props) {
       role="group"
       aria-label={`Room, ${formatM(room.widthM)} wide by ${formatM(room.lengthM)} long, ${speakers.length} speakers, ${listeners.length} listeners`}
       onPointerDown={() => dispatch({ type: 'select', id: null })}
+      onPointerMove={handleProbe}
+      onPointerLeave={() => setProbe(null)}
     >
       {/* Floor */}
       <rect className="room-floor" x={PAD} y={PAD} width={roomWpx} height={roomLpx} />
+
+      {/* Loudness map */}
+      {showMap && (
+        <g aria-hidden="true" shapeRendering="crispEdges">
+          {mapRuns.map((run) => (
+            <rect key={run.key} className={`map-band map-band-${run.band}`} x={run.x} y={run.y} width={run.w} height={run.h} />
+          ))}
+        </g>
+      )}
 
       {/* Grid and tick labels */}
       {xLines.map((x) => {
@@ -272,5 +338,26 @@ export function RoomView({ state, dispatch }: Props) {
         )
       })}
     </svg>
+    {showMap && (
+      <div className="map-legend">
+        <p className="map-legend-title">
+          Predicted level at 1.7 m ear height (dB, direct sound only). Each colour is a 3 dB step.
+        </p>
+        <ul className="map-swatches">
+          {Array.from({ length: BAND_COUNT }, (_, band) => (
+            <li key={band}>
+              <span className={`map-swatch map-band-${band}`} aria-hidden="true" />
+              {bandLabel(band, edges)}
+            </li>
+          ))}
+        </ul>
+        <p className="hint">
+          {probe
+            ? `At ${formatM(probe.x)} across, ${formatM(probe.y)} along: ${probe.level === null ? 'no sound' : formatDb(probe.level)}`
+            : 'Point at the room to read the level at that spot. Above 85 dB gets the hearing warning.'}
+        </p>
+      </div>
+    )}
+    </>
   )
 }

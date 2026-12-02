@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dbToAmplitude } from './acoustics'
-import { BAND_EDGES_DB, bandIndex, gridShape, levelGrid } from './heatmap'
+import { BAND_COUNT, BAND_STEP_DB, bandEdges, bandIndex, gridShape, levelGrid } from './heatmap'
 import { listenerLevels, type SoundSource } from './levels'
 
 const room = { widthM: 20, lengthM: 12 }
@@ -43,11 +43,28 @@ describe('level grid', () => {
 })
 
 describe('colour bands', () => {
-  it('puts each level in a 5 dB band, with 85 dB as an edge', () => {
-    expect(bandIndex(60)).toBe(0)
-    expect(bandIndex(84.9)).toBe(2)
-    expect(bandIndex(85)).toBe(3)
-    expect(bandIndex(120)).toBe(BAND_EDGES_DB.length)
+  it('are 3 dB apart, on multiples of 3, with the typical level in the middle', () => {
+    const levels = [90, 91, 92, 95, 96, 99, 100, 101, 104, null]
+    const edges = bandEdges(levels)
+    expect(edges).toHaveLength(BAND_COUNT - 1)
+    for (let i = 1; i < edges.length; i++) expect(edges[i] - edges[i - 1]).toBe(BAND_STEP_DB)
+    expect(edges.every((e) => e % 3 === 0)).toBe(true)
+    // Median is 96: it lands in a middle band, not at either end.
+    const middle = bandIndex(96, edges)
+    expect(middle).toBeGreaterThanOrEqual(2)
+    expect(middle).toBeLessThanOrEqual(4)
+  })
+
+  it('puts each level in its band, with the ends open', () => {
+    const edges = [87, 90, 93, 96, 99, 102]
+    expect(bandIndex(50, edges)).toBe(0)
+    expect(bandIndex(87, edges)).toBe(1)
+    expect(bandIndex(95.9, edges)).toBe(3)
+    expect(bandIndex(140, edges)).toBe(6)
+  })
+
+  it('still gives edges when nothing is heard', () => {
+    expect(bandEdges([null, null])).toHaveLength(BAND_COUNT - 1)
   })
 })
 
