@@ -174,3 +174,16 @@ describe('arrivals and hearing checks at a listener', () => {
     expect(r.echoRisk).toBe(true)
   })
 })
+
+describe('delay speakers whose delay cannot be worked out', () => {
+  it('are marked as unset and play with no delay', () => {
+    const s = exerciseFourRoom({ type: 'removeListener', id: 'listener-1' }, { type: 'addListener' })
+    // Listener B exists, so this one has a delay; now remove the main's output.
+    const noMain = roomReducer(s, { type: 'setSpeakerPower', id: 'speaker-1', powerW: 0 })
+    const row = listenerReport(noMain, 'listener-2')!.rows.find((r) => r.speakerId === 'speaker-2')!
+    expect(row.delayUnset).toBe(true)
+    expect(row.delayMs).toBe(0)
+    const ok = listenerReport(exerciseFourRoom(), 'listener-1')!.rows.find((r) => r.speakerId === 'speaker-2')!
+    expect(ok.delayUnset).toBe(false)
+  })
+})

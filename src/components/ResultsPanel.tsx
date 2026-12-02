@@ -96,6 +96,7 @@ export function ResultsPanel({ state }: Props) {
                     <span className="row-working">
                       {r.role === 'delay' ? 'Delay' : 'Main'}: arrives at {formatMs(r.arrivalMs)} ({formatMs(r.delayMs)} delay
                       + {formatMs(r.arrivalMs - r.delayMs)} travel)
+                      {r.delayUnset ? '. Its delay is not worked out yet, so it plays with none.' : ''}
                     </span>
                   )}
                 </td>

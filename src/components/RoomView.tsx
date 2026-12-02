@@ -1,6 +1,6 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import { fitScale, gridStepM, roomToSvg, svgToRoom, type Point } from '../acoustics/geometry'
-import { appliedDelaysMs, listenerReport } from '../state/report'
+import { appliedDelaysMs, listenerReport, unsetDelayIds } from '../state/report'
 import { findModel, type RoomAction, type RoomState } from '../state/room'
 import { displayName, formatM, formatMs, formatW } from './format'
 
@@ -36,6 +36,7 @@ export function RoomView({ state, dispatch }: Props) {
   const step = gridStepM(room)
   const report = state.activeListenerId ? listenerReport(state, state.activeListenerId) : null
   const delays = appliedDelaysMs(state)
+  const unset = unsetDelayIds(state)
 
   /** Mouse/touch position in room metres. */
   function pointerToRoom(e: PointerEvent): Point | null {
@@ -179,12 +180,13 @@ export function RoomView({ state, dispatch }: Props) {
         const selected = s.id === selectedId
         const model = findModel(state, s.modelId)
         const overRated = model !== undefined && s.powerW > model.powerContinuousW
-        const delayMs = s.role === 'delay' ? delays.get(s.id) : undefined
+        const delayText =
+          s.role !== 'delay' ? undefined : unset.has(s.id) ? 'delay not set' : `delay ${formatMs(delays.get(s.id) ?? 0)}`
         const detail = [
           model ? model.model : 'model missing',
           s.powerW === 0 ? 'no output' : formatW(s.powerW),
           ...(overRated ? ['over rating'] : []),
-          ...(delayMs !== undefined ? [`delay ${formatMs(delayMs)}`] : []),
+          ...(delayText !== undefined ? [delayText] : []),
         ].join(', ')
         return (
           <g

@@ -80,6 +80,11 @@ export function appliedDelaysMs(state: RoomState): Map<string, number> {
   return delays
 }
 
+/** Ids of delay speakers whose delay cannot be worked out (no listener or no main). */
+export function unsetDelayIds(state: RoomState): Set<string> {
+  return new Set(delayRows(state).filter((r) => r.result === null).map((r) => r.speakerId))
+}
+
 // ---------------------------------------------------------------- levels
 
 export interface SpeakerRow {
@@ -95,6 +100,8 @@ export interface SpeakerRow {
   splDb: number | null
   /** Delay this speaker plays with, ms. */
   delayMs: number
+  /** True for a delay speaker whose delay could not be worked out (it plays with 0 ms). */
+  delayUnset: boolean
   /** When its sound reaches the ear (delay + travel time), or null when not heard. */
   arrivalMs: number | null
   status: 'ok' | 'no-output' | 'model-missing'
@@ -118,6 +125,7 @@ export function listenerReport(state: RoomState, listenerId: string): ListenerRe
   if (!listener) return null
   const ear = earPoint(listener)
   const delays = appliedDelaysMs(state)
+  const unset = unsetDelayIds(state)
 
   // Speakers whose model is missing cannot be calculated, so they are not sources.
   const sources: SoundSource[] = []
@@ -145,6 +153,7 @@ export function listenerReport(state: RoomState, listenerId: string): ListenerRe
       formulaDistanceM: Math.max(distanceM, MIN_DISTANCE_M),
       splDb,
       delayMs,
+      delayUnset: unset.has(s.id),
       arrivalMs: splDb === null ? null : arrivalTimeMs(delayMs, distanceM, state.temperatureC),
       status: !model ? 'model-missing' : s.powerW > 0 ? 'ok' : 'no-output',
     }
