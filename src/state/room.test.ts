@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { initialRoomState, isValidRoomSideM, roomReducer, type RoomAction, type RoomState } from './room'
+import type { SpeakerModel } from '../speakers/library'
+import {
+  EXAMPLE_LIBRARY,
+  findModel,
+  initialRoomState,
+  isValidPowerW,
+  isValidRoomSideM,
+  roomReducer,
+  type RoomAction,
+  type RoomState,
+} from './room'
 
 function run(...actions: RoomAction[]): RoomState {
   return actions.reduce(roomReducer, initialRoomState)
@@ -37,7 +47,9 @@ describe('room size', () => {
 describe('adding speakers', () => {
   it('adds a numbered speaker at the centre of the room and selects it', () => {
     const s = run({ type: 'addSpeaker' })
-    expect(s.speakers).toEqual([{ id: 'speaker-1', name: 'Speaker 1', xM: 10, yM: 6 }])
+    expect(s.speakers).toEqual([
+      { id: 'speaker-1', name: 'Speaker 1', xM: 10, yM: 6, modelId: 'example-12-two-way', powerW: 300 },
+    ])
     expect(s.selectedId).toBe('speaker-1')
   })
 
@@ -95,5 +107,78 @@ describe('renaming, removing and selecting', () => {
       { type: 'removeSpeaker', id: 'speaker-2' },
     )
     expect(s.selectedId).toBe('speaker-1')
+  })
+})
+
+describe('speaker library', () => {
+  const custom: SpeakerModel = { ...EXAMPLE_LIBRARY[2], id: 'my-column', model: 'MY-C1', powerContinuousW: 80 }
+
+  it('starts with the example library, with its first model chosen', () => {
+    expect(initialRoomState.library.map((m) => m.model)).toEqual(['EX-12', 'EX-15', 'EX-C4'])
+    expect(initialRoomState.activeModelId).toBe('example-12-two-way')
+  })
+
+  it('adds new speakers with the chosen model at its rated power', () => {
+    const s = run({ type: 'chooseModel', id: 'example-column-fill' }, { type: 'addSpeaker' })
+    expect(s.speakers[0]).toMatchObject({ modelId: 'example-column-fill', powerW: 60 })
+  })
+
+  it('ignores choosing a model that is not in the library', () => {
+    expect(run({ type: 'chooseModel', id: 'nope' }).activeModelId).toBe('example-12-two-way')
+  })
+
+  it('replaces the library on import and chooses its first model', () => {
+    const s = run({ type: 'loadLibrary', models: [custom], source: 'mine.json' })
+    expect(s.library).toEqual([custom])
+    expect(s.librarySource).toBe('mine.json')
+    expect(s.activeModelId).toBe('my-column')
+  })
+
+  it('keeps the current library when an import has no usable speakers', () => {
+    const s = run({ type: 'loadLibrary', models: [], source: 'empty.json' })
+    expect(s.library).toBe(initialRoomState.library)
+    expect(s.librarySource).toBe(initialRoomState.librarySource)
+  })
+
+  it('keeps placed speakers whose model is no longer in the library', () => {
+    const s = run({ type: 'addSpeaker' }, { type: 'loadLibrary', models: [custom], source: 'mine.json' })
+    expect(s.speakers[0].modelId).toBe('example-12-two-way')
+    expect(findModel(s, s.speakers[0].modelId)).toBeUndefined()
+  })
+})
+
+describe('each placed speaker has its own model and power', () => {
+  it('changes one speaker\'s model without touching the others', () => {
+    const s = run(
+      { type: 'addSpeaker' },
+      { type: 'addSpeaker' },
+      { type: 'setSpeakerModel', id: 'speaker-2', modelId: 'example-15-two-way' },
+    )
+    expect(s.speakers.map((sp) => sp.modelId)).toEqual(['example-12-two-way', 'example-15-two-way'])
+  })
+
+  it('ignores a model id that is not in the library', () => {
+    const s = run({ type: 'addSpeaker' }, { type: 'setSpeakerModel', id: 'speaker-1', modelId: 'nope' })
+    expect(s.speakers[0].modelId).toBe('example-12-two-way')
+  })
+
+  it('sets power from 0 W (no output) up to 20000 W', () => {
+    let s = run({ type: 'addSpeaker' }, { type: 'setSpeakerPower', id: 'speaker-1', powerW: 50 })
+    expect(s.speakers[0].powerW).toBe(50)
+    s = roomReducer(s, { type: 'setSpeakerPower', id: 'speaker-1', powerW: 0 })
+    expect(s.speakers[0].powerW).toBe(0)
+  })
+
+  it('ignores a negative, too large or non-number power', () => {
+    for (const bad of [-1, 20001, Number.NaN]) {
+      const s = run({ type: 'addSpeaker' }, { type: 'setSpeakerPower', id: 'speaker-1', powerW: bad })
+      expect(s.speakers[0].powerW).toBe(300)
+    }
+    expect(isValidPowerW(20000)).toBe(true)
+  })
+
+  it('allows power above the model rating (the screen warns instead)', () => {
+    const s = run({ type: 'addSpeaker' }, { type: 'setSpeakerPower', id: 'speaker-1', powerW: 1000 })
+    expect(s.speakers[0].powerW).toBe(1000)
   })
 })
