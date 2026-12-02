@@ -1,5 +1,5 @@
 import { useReducer } from 'react'
-import { Plus, Ruler, Speaker, UserPlus } from 'lucide-react'
+import { Plus, Printer, Ruler, Speaker, UserPlus } from 'lucide-react'
 import { LibraryPanel } from './components/LibraryPanel'
 import { NumberField } from './components/NumberField'
 import { DelayPanel } from './components/DelayPanel'
@@ -8,6 +8,7 @@ import { RoomView } from './components/RoomView'
 import { SelectedListener } from './components/SelectedListener'
 import { SelectedSpeaker } from './components/SelectedSpeaker'
 import { offsetError, temperatureError } from './components/validation'
+import { WorkedSheet } from './print/WorkedSheet'
 import { MAX_ROOM_M, MIN_ROOM_M, initialRoomState, isValidRoomSideM, roomReducer } from './state/room'
 
 function roomSideError(n: number): string | null {
@@ -20,6 +21,7 @@ function App() {
   const selectedListener = state.listeners.find((l) => l.id === state.selectedId)
 
   return (
+    <>
     <div className="app">
       <header className="toolbar">
         <h1>
@@ -31,6 +33,9 @@ function App() {
           </button>
           <button type="button" className="button" onClick={() => dispatch({ type: 'addListener' })}>
             <UserPlus size={16} aria-hidden="true" /> Add listener
+          </button>
+          <button type="button" className="button" onClick={() => window.print()}>
+            <Printer size={16} aria-hidden="true" /> Print worked sheet
           </button>
         </div>
       </header>
@@ -83,7 +88,7 @@ function App() {
           </div>
           <RoomView state={state} dispatch={dispatch} />
           <p className="hint">
-            Drag a speaker (red square: main, dark square: delay) or listener (circle) to move it. With one selected, arrow keys
+            Drag a speaker (square: main, diamond: delay) or listener (circle) to move it. With one selected, arrow keys
             nudge it 0.1 m (Shift: 1 m) and Delete removes it.
           </p>
         </section>
@@ -94,6 +99,8 @@ function App() {
         </div>
       </div>
     </div>
+    <WorkedSheet state={state} />
+    </>
   )
 }
 

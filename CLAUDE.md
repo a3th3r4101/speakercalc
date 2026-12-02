@@ -42,6 +42,13 @@ with a calculator.
   reducers with tests. Components dispatch actions; rules such as "speakers
   stay inside the room" live in the reducer, not in components.
 - Screen components: `src/components/`. Print-only layout: `src/print/`.
+- The worked sheet (`src/print/WorkedSheet.tsx`) is hidden on screen and is
+  the only thing the print stylesheet shows, always in light colours on A4.
+  Its step-by-step numbers come from `src/acoustics/working.ts`. Every
+  answer shows formula, then numbers, then result, and the sheet lists the
+  assumptions. Update that list whenever the model changes.
+- Shapes, so the plan works in black and white: main speaker = square,
+  delay speaker = diamond, listener = circle.
 - The room drawing uses one scale (pixels per metre) for both axes, from
   `fitScale` in `geometry.ts`. Convert between metres and pixels only with
   `roomToSvg` / `svgToRoom`.

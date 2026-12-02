@@ -562,3 +562,129 @@ h2 {
   font-size: 12px;
   font-weight: 600;
 }
+
+/* ------------------------------------------------------------------
+   Worked sheet: hidden on screen, the only thing printed.
+   ------------------------------------------------------------------ */
+.worked-sheet {
+  display: none;
+}
+
+@media print {
+  /* Always print in light colours, even if the screen is in dark mode. */
+  :root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --text: #000000;
+    --muted: #444444;
+    --border: #999999;
+    --floor: #ffffff;
+    --grid: #dddddd;
+    --wall: #000000;
+    --speaker: #c62828;
+    --delay: #2b2f36;
+    --listener: #1565c0;
+    --listener-fill: #ffffff;
+    --error: #b3261e;
+  }
+
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  body {
+    background: #ffffff;
+    color: #000000;
+    font-size: 10pt;
+  }
+
+  .app {
+    display: none;
+  }
+
+  .worked-sheet {
+    display: block;
+  }
+
+  .worked-sheet h1 {
+    font-size: 16pt;
+    display: block;
+  }
+
+  .worked-sheet h2 {
+    font-size: 12.5pt;
+    display: block;
+    margin: 5mm 0 2mm;
+    break-after: avoid;
+  }
+
+  .worked-sheet h3 {
+    font-size: 10.5pt;
+    margin: 3mm 0 1mm;
+    break-after: avoid;
+  }
+
+  .sheet-header p {
+    margin: 1mm 0 0;
+  }
+
+  .sheet-block {
+    break-inside: avoid;
+  }
+
+  .sheet-plan .room {
+    max-height: 120mm;
+  }
+
+  .sheet-note {
+    margin: 1mm 0;
+    color: #333333;
+  }
+
+  .work-line {
+    font-family: ui-monospace, monospace;
+    font-size: 9pt;
+    margin: 0.5mm 0;
+  }
+
+  .sheet-steps {
+    margin: 1mm 0;
+    padding-left: 5mm;
+  }
+
+  .sheet-steps li {
+    margin-bottom: 1.5mm;
+    break-inside: avoid;
+  }
+
+  .sheet-warning {
+    margin: 1mm 0;
+    font-weight: 700;
+  }
+
+  .sheet-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9pt;
+  }
+
+  .sheet-table th,
+  .sheet-table td {
+    border-bottom: 0.5pt solid #999999;
+    padding: 1mm 1.5mm;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .sheet-table .num {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .sheet-assumptions {
+    margin: 1mm 0;
+    padding-left: 5mm;
+  }
+}

@@ -178,6 +178,8 @@ export function RoomView({ state, dispatch }: Props) {
         const at = { x: s.xM, y: s.yM }
         const p = roomToSvg(at, scale)
         const selected = s.id === selectedId
+        // Delay speakers are drawn as diamonds, so they differ from mains in black and white too.
+        const diamond = s.role === 'delay' ? `rotate(45 ${p.x} ${p.y})` : undefined
         const model = findModel(state, s.modelId)
         const overRated = model !== undefined && s.powerW > model.powerContinuousW
         const delayText =
@@ -213,6 +215,7 @@ export function RoomView({ state, dispatch }: Props) {
                 width={SPEAKER_PX + 10}
                 height={SPEAKER_PX + 10}
                 rx={3}
+                transform={diamond}
               />
             )}
             <rect
@@ -222,6 +225,7 @@ export function RoomView({ state, dispatch }: Props) {
               width={SPEAKER_PX}
               height={SPEAKER_PX}
               rx={2}
+              transform={diamond}
             />
             <text className="speaker-label" x={p.x} y={p.y - SPEAKER_PX / 2 - 22} textAnchor="middle">
               {displayName(s.name)}
