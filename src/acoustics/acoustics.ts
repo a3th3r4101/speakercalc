@@ -46,6 +46,11 @@ export function combineLevelsDb(levelsDb: readonly number[]): number {
   return 10 * Math.log10(sum)
 }
 
+/** Time in ms for sound to travel distanceM through air at temperatureC. */
+export function travelTimeMs(distanceM: number, temperatureC: number): number {
+  return (distanceM / speedOfSoundMps(temperatureC)) * 1000
+}
+
 /**
  * Delay time in ms for a delay speaker, measured at one listener:
  * delay = (dMain − dDelay) / c × 1000 + offset. (Rule 7)
