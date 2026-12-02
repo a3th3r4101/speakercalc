@@ -15,7 +15,14 @@ export const MAX_ROOM_M = 200
 export const MIN_POWER_W = 0
 export const MAX_POWER_W = 20000
 
-/** A speaker placed in the room. Height, aim and role come in later milestones. */
+/** Heights we accept for speakers and ears, in metres above the floor. */
+export const MIN_HEIGHT_M = 0
+export const MAX_HEIGHT_M = 30
+export const DEFAULT_SPEAKER_HEIGHT_M = 2.5
+/** Standing ear height. (CLAUDE.md rule 3) */
+export const DEFAULT_EAR_HEIGHT_M = 1.7
+
+/** A speaker placed in the room. Aim and role come in later milestones. */
 export interface PlacedSpeaker {
   id: string
   name: string
@@ -27,6 +34,18 @@ export interface PlacedSpeaker {
   modelId: string
   /** Amplifier power driving this speaker, in watts. */
   powerW: number
+  /** Metres above the floor. */
+  heightM: number
+}
+
+/** A listener position in the room. */
+export interface Listener {
+  id: string
+  name: string
+  xM: number
+  yM: number
+  /** Ear height in metres above the floor. */
+  earHeightM: number
 }
 
 export interface RoomState {
@@ -38,9 +57,13 @@ export interface RoomState {
   /** The model new speakers are added with. */
   activeModelId: string
   speakers: PlacedSpeaker[]
+  listeners: Listener[]
+  /** Id of the selected speaker or listener (ids start "speaker-" or "listener-"). */
   selectedId: string | null
-  /** Used to make the next id and default name. Never reused. */
+  /** Used to make the next speaker id and default name. Never reused. */
   nextNumber: number
+  /** Same, for listeners. */
+  nextListenerNumber: number
 }
 
 export type RoomAction =
@@ -52,7 +75,13 @@ export type RoomAction =
   | { type: 'renameSpeaker'; id: string; name: string }
   | { type: 'setSpeakerModel'; id: string; modelId: string }
   | { type: 'setSpeakerPower'; id: string; powerW: number }
+  | { type: 'setSpeakerHeight'; id: string; heightM: number }
   | { type: 'removeSpeaker'; id: string }
+  | { type: 'addListener' }
+  | { type: 'moveListener'; id: string; xM: number; yM: number }
+  | { type: 'renameListener'; id: string; name: string }
+  | { type: 'setEarHeight'; id: string; earHeightM: number }
+  | { type: 'removeListener'; id: string }
   | { type: 'select'; id: string | null }
 
 /** The made-up example speakers the app starts with. */
@@ -64,8 +93,10 @@ export const initialRoomState: RoomState = {
   librarySource: 'Example library (made-up figures)',
   activeModelId: EXAMPLE_LIBRARY[0].id,
   speakers: [],
+  listeners: [],
   selectedId: null,
   nextNumber: 1,
+  nextListenerNumber: 1,
 }
 
 /** True when n is a usable room side length in metres. */
@@ -76,6 +107,11 @@ export function isValidRoomSideM(n: number): boolean {
 /** True when n is a usable amplifier power in watts. */
 export function isValidPowerW(n: number): boolean {
   return Number.isFinite(n) && n >= MIN_POWER_W && n <= MAX_POWER_W
+}
+
+/** True when n is a usable speaker or ear height in metres. */
+export function isValidHeightM(n: number): boolean {
+  return Number.isFinite(n) && n >= MIN_HEIGHT_M && n <= MAX_HEIGHT_M
 }
 
 /** The model a placed speaker uses, or undefined if it is not in the library. */
@@ -93,17 +129,26 @@ function placeInside(xM: number, yM: number, room: RoomSize): { xM: number; yM: 
   return { xM: toCm(p.x), yM: toCm(p.y) }
 }
 
-/** Room centre, stepped 1 m right until no other speaker is within 0.5 m. */
-function freeSpot(state: RoomState): { xM: number; yM: number } {
+/**
+ * Start at (fx × width, fy × length) and step 1 m right until nothing else
+ * (speaker or listener) is within 0.5 m.
+ */
+function freeSpot(state: RoomState, fx: number, fy: number): { xM: number; yM: number } {
   const { widthM, lengthM } = state.room
+  const others = [...state.speakers, ...state.listeners]
   for (let step = 0; step < 50; step++) {
-    const spot = placeInside(widthM / 2 + step, lengthM / 2, state.room)
-    const taken = state.speakers.some(
-      (s) => distance({ x: s.xM, y: s.yM }, { x: spot.xM, y: spot.yM }) < 0.5,
-    )
+    const spot = placeInside(widthM * fx + step, lengthM * fy, state.room)
+    const taken = others.some((o) => distance({ x: o.xM, y: o.yM }, { x: spot.xM, y: spot.yM }) < 0.5)
     if (!taken) return spot
   }
-  return placeInside(widthM / 2, lengthM / 2, state.room)
+  return placeInside(widthM * fx, lengthM * fy, state.room)
+}
+
+function updateListener(state: RoomState, id: string, change: Partial<Listener>): RoomState {
+  return {
+    ...state,
+    listeners: state.listeners.map((l) => (l.id === id ? { ...l, ...change } : l)),
+  }
 }
 
 function updateSpeaker(state: RoomState, id: string, change: Partial<PlacedSpeaker>): RoomState {
@@ -121,7 +166,8 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
       if (!isValidRoomSideM(widthM) || !isValidRoomSideM(lengthM)) return state
       const room = { widthM, lengthM }
       const speakers = state.speakers.map((s) => ({ ...s, ...placeInside(s.xM, s.yM, room) }))
-      return { ...state, room, speakers }
+      const listeners = state.listeners.map((l) => ({ ...l, ...placeInside(l.xM, l.yM, room) }))
+      return { ...state, room, speakers, listeners }
     }
     case 'loadLibrary': {
       // A library with nothing usable in it never replaces the current one.
@@ -143,9 +189,10 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
       const speaker: PlacedSpeaker = {
         id: `speaker-${n}`,
         name: `Speaker ${n}`,
-        ...freeSpot(state),
+        ...freeSpot(state, 0.5, 0.5),
         modelId: model.id,
         powerW: model.powerContinuousW,
+        heightM: DEFAULT_SPEAKER_HEIGHT_M,
       }
       return {
         ...state,
@@ -164,6 +211,37 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
     case 'setSpeakerPower':
       if (!isValidPowerW(action.powerW)) return state
       return updateSpeaker(state, action.id, { powerW: action.powerW })
+    case 'setSpeakerHeight':
+      if (!isValidHeightM(action.heightM)) return state
+      return updateSpeaker(state, action.id, { heightM: action.heightM })
+    case 'addListener': {
+      const n = state.nextListenerNumber
+      const listener: Listener = {
+        id: `listener-${n}`,
+        name: `Listener ${String.fromCharCode(64 + ((n - 1) % 26) + 1)}${n > 26 ? Math.ceil(n / 26) : ''}`,
+        ...freeSpot(state, 0.5, 0.25),
+        earHeightM: DEFAULT_EAR_HEIGHT_M,
+      }
+      return {
+        ...state,
+        listeners: [...state.listeners, listener],
+        selectedId: listener.id,
+        nextListenerNumber: n + 1,
+      }
+    }
+    case 'moveListener':
+      return updateListener(state, action.id, placeInside(action.xM, action.yM, state.room))
+    case 'renameListener':
+      return updateListener(state, action.id, { name: action.name })
+    case 'setEarHeight':
+      if (!isValidHeightM(action.earHeightM)) return state
+      return updateListener(state, action.id, { earHeightM: action.earHeightM })
+    case 'removeListener':
+      return {
+        ...state,
+        listeners: state.listeners.filter((l) => l.id !== action.id),
+        selectedId: state.selectedId === action.id ? null : state.selectedId,
+      }
     case 'removeSpeaker':
       return {
         ...state,

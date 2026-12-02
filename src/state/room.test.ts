@@ -48,7 +48,7 @@ describe('adding speakers', () => {
   it('adds a numbered speaker at the centre of the room and selects it', () => {
     const s = run({ type: 'addSpeaker' })
     expect(s.speakers).toEqual([
-      { id: 'speaker-1', name: 'Speaker 1', xM: 10, yM: 6, modelId: 'example-12-two-way', powerW: 300 },
+      { id: 'speaker-1', name: 'Speaker 1', xM: 10, yM: 6, modelId: 'example-12-two-way', powerW: 300, heightM: 2.5 },
     ])
     expect(s.selectedId).toBe('speaker-1')
   })
@@ -180,5 +180,65 @@ describe('each placed speaker has its own model and power', () => {
   it('allows power above the model rating (the screen warns instead)', () => {
     const s = run({ type: 'addSpeaker' }, { type: 'setSpeakerPower', id: 'speaker-1', powerW: 1000 })
     expect(s.speakers[0].powerW).toBe(1000)
+  })
+})
+
+describe('speaker height', () => {
+  it('starts at 2.5 m and can be changed', () => {
+    let s = run({ type: 'addSpeaker' })
+    expect(s.speakers[0].heightM).toBe(2.5)
+    s = roomReducer(s, { type: 'setSpeakerHeight', id: 'speaker-1', heightM: 4 })
+    expect(s.speakers[0].heightM).toBe(4)
+  })
+
+  it('ignores a negative or silly height', () => {
+    for (const bad of [-1, 31, Number.NaN]) {
+      const s = run({ type: 'addSpeaker' }, { type: 'setSpeakerHeight', id: 'speaker-1', heightM: bad })
+      expect(s.speakers[0].heightM).toBe(2.5)
+    }
+  })
+})
+
+describe('listeners', () => {
+  it('adds a lettered listener with 1.7 m ears, away from speakers, and selects it', () => {
+    const s = run({ type: 'addSpeaker' }, { type: 'addListener' }, { type: 'addListener' })
+    expect(s.listeners.map((l) => l.name)).toEqual(['Listener A', 'Listener B'])
+    expect(s.listeners[0]).toMatchObject({ id: 'listener-1', earHeightM: 1.7 })
+    expect(s.selectedId).toBe('listener-2')
+    expect(s.listeners[0].xM === s.listeners[1].xM && s.listeners[0].yM === s.listeners[1].yM).toBe(false)
+  })
+
+  it('moves a listener but never outside the room', () => {
+    const s = run({ type: 'addListener' }, { type: 'moveListener', id: 'listener-1', xM: 99, yM: -4 })
+    expect(s.listeners[0]).toMatchObject({ xM: 20, yM: 0 })
+  })
+
+  it('renames a listener and sets its ear height', () => {
+    const s = run(
+      { type: 'addListener' },
+      { type: 'renameListener', id: 'listener-1', name: 'Back row' },
+      { type: 'setEarHeight', id: 'listener-1', earHeightM: 1.2 },
+    )
+    expect(s.listeners[0]).toMatchObject({ name: 'Back row', earHeightM: 1.2 })
+  })
+
+  it('ignores a silly ear height', () => {
+    const s = run({ type: 'addListener' }, { type: 'setEarHeight', id: 'listener-1', earHeightM: -2 })
+    expect(s.listeners[0].earHeightM).toBe(1.7)
+  })
+
+  it('pulls listeners inside when the room shrinks', () => {
+    const s = run(
+      { type: 'addListener' },
+      { type: 'moveListener', id: 'listener-1', xM: 19, yM: 11 },
+      { type: 'setRoomSize', widthM: 10, lengthM: 5 },
+    )
+    expect(s.listeners[0]).toMatchObject({ xM: 10, yM: 5 })
+  })
+
+  it('removes a listener and clears the selection', () => {
+    const s = run({ type: 'addListener' }, { type: 'removeListener', id: 'listener-1' })
+    expect(s.listeners).toEqual([])
+    expect(s.selectedId).toBeNull()
   })
 })
