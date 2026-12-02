@@ -22,7 +22,16 @@ export const DEFAULT_SPEAKER_HEIGHT_M = 2.5
 /** Standing ear height. (CLAUDE.md rule 3) */
 export const DEFAULT_EAR_HEIGHT_M = 1.7
 
-/** A speaker placed in the room. Aim and role come in later milestones. */
+/** Air temperature we accept, °C. */
+export const MIN_TEMPERATURE_C = -30
+export const MAX_TEMPERATURE_C = 55
+/** Precedence offset we accept, ms. */
+export const MIN_OFFSET_MS = 0
+export const MAX_OFFSET_MS = 50
+
+export type SpeakerRole = 'main' | 'delay'
+
+/** A speaker placed in the room. Aim comes with coverage angles. */
 export interface PlacedSpeaker {
   id: string
   name: string
@@ -36,6 +45,13 @@ export interface PlacedSpeaker {
   powerW: number
   /** Metres above the floor. */
   heightM: number
+  /** Main speakers play with no delay; delay speakers are held back. (Rule 7) */
+  role: SpeakerRole
+  /**
+   * For a delay speaker: the listener its delay is worked out at. null means
+   * the listener nearest to the speaker.
+   */
+  delayListenerId: string | null
 }
 
 /** A listener position in the room. */
@@ -50,6 +66,10 @@ export interface Listener {
 
 export interface RoomState {
   room: RoomSize
+  /** Air temperature, °C. Sets the speed of sound. (Rule 1) */
+  temperatureC: number
+  /** Precedence offset added to every delay, ms. (Rule 7) */
+  offsetMs: number
   /** The speaker models you can choose from. Never empty. */
   library: SpeakerModel[]
   /** Where the library came from, shown on screen. */
@@ -81,6 +101,10 @@ export type RoomAction =
   | { type: 'setSpeakerModel'; id: string; modelId: string }
   | { type: 'setSpeakerPower'; id: string; powerW: number }
   | { type: 'setSpeakerHeight'; id: string; heightM: number }
+  | { type: 'setSpeakerRole'; id: string; role: SpeakerRole }
+  | { type: 'setDelayListener'; id: string; listenerId: string | null }
+  | { type: 'setTemperature'; temperatureC: number }
+  | { type: 'setOffset'; offsetMs: number }
   | { type: 'removeSpeaker'; id: string }
   | { type: 'addListener' }
   | { type: 'moveListener'; id: string; xM: number; yM: number }
@@ -94,6 +118,8 @@ export const EXAMPLE_LIBRARY: SpeakerModel[] = checkLibrary(example).models
 
 export const initialRoomState: RoomState = {
   room: { widthM: 20, lengthM: 12 },
+  temperatureC: 20,
+  offsetMs: 15,
   library: EXAMPLE_LIBRARY,
   librarySource: 'Example library (made-up figures)',
   activeModelId: EXAMPLE_LIBRARY[0].id,
@@ -113,6 +139,16 @@ export function isValidRoomSideM(n: number): boolean {
 /** True when n is a usable amplifier power in watts. */
 export function isValidPowerW(n: number): boolean {
   return Number.isFinite(n) && n >= MIN_POWER_W && n <= MAX_POWER_W
+}
+
+/** True when n is a usable air temperature in °C. */
+export function isValidTemperatureC(n: number): boolean {
+  return Number.isFinite(n) && n >= MIN_TEMPERATURE_C && n <= MAX_TEMPERATURE_C
+}
+
+/** True when n is a usable precedence offset in ms. */
+export function isValidOffsetMs(n: number): boolean {
+  return Number.isFinite(n) && n >= MIN_OFFSET_MS && n <= MAX_OFFSET_MS
 }
 
 /** True when n is a usable speaker or ear height in metres. */
@@ -199,6 +235,8 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
         modelId: model.id,
         powerW: model.powerContinuousW,
         heightM: DEFAULT_SPEAKER_HEIGHT_M,
+        role: 'main',
+        delayListenerId: null,
       }
       return {
         ...state,
@@ -220,6 +258,17 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
     case 'setSpeakerHeight':
       if (!isValidHeightM(action.heightM)) return state
       return updateSpeaker(state, action.id, { heightM: action.heightM })
+    case 'setSpeakerRole':
+      return updateSpeaker(state, action.id, { role: action.role })
+    case 'setDelayListener':
+      if (action.listenerId !== null && !state.listeners.some((l) => l.id === action.listenerId)) return state
+      return updateSpeaker(state, action.id, { delayListenerId: action.listenerId })
+    case 'setTemperature':
+      if (!isValidTemperatureC(action.temperatureC)) return state
+      return { ...state, temperatureC: action.temperatureC }
+    case 'setOffset':
+      if (!isValidOffsetMs(action.offsetMs)) return state
+      return { ...state, offsetMs: action.offsetMs }
     case 'addListener': {
       const n = state.nextListenerNumber
       const listener: Listener = {
@@ -247,6 +296,10 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
       return {
         ...state,
         listeners: state.listeners.filter((l) => l.id !== action.id),
+        // Delay speakers aligned to this listener go back to "nearest listener".
+        speakers: state.speakers.map((s) =>
+          s.delayListenerId === action.id ? { ...s, delayListenerId: null } : s,
+        ),
         selectedId: state.selectedId === action.id ? null : state.selectedId,
         activeListenerId: state.activeListenerId === action.id ? null : state.activeListenerId,
       }

@@ -1,16 +1,91 @@
 /**
- * Turns the room state into the numbers the results panel shows. Pure: the
+ * Turns the room state into the numbers the screen shows. Pure: the
  * formulas themselves live in src/acoustics, this only connects state to them.
  */
-import { MIN_DISTANCE_M } from '../acoustics/acoustics'
-import { distance3d } from '../acoustics/geometry'
+import { MIN_DISTANCE_M, speedOfSoundMps } from '../acoustics/acoustics'
+import { arrivalTimeMs, delayForSpeaker, hearingChecks, type Arrival, type DelayResult } from '../acoustics/delays'
+import { distance3d, type Point3 } from '../acoustics/geometry'
 import { HEARING_WARNING_DB, listenerLevels, type SoundSource } from '../acoustics/levels'
 import type { SpeakerModel } from '../speakers/library'
-import { findModel, type Listener, type RoomState } from './room'
+import { findModel, type Listener, type PlacedSpeaker, type RoomState, type SpeakerRole } from './room'
+
+function speakerPoint(s: PlacedSpeaker): Point3 {
+  return { x: s.xM, y: s.yM, z: s.heightM }
+}
+
+function earPoint(l: Listener): Point3 {
+  return { x: l.xM, y: l.yM, z: l.earHeightM }
+}
+
+/** A main speaker can be aligned to only if it makes sound: it has a model and power. */
+function soundingMains(state: RoomState): PlacedSpeaker[] {
+  return state.speakers.filter((s) => s.role === 'main' && s.powerW > 0 && findModel(state, s.modelId))
+}
+
+// ---------------------------------------------------------------- delays
+
+export interface DelayRow {
+  speakerId: string
+  name: string
+  /** The listener the delay is worked out at, or null if there are no listeners. */
+  listener: Listener | null
+  /** True when the listener was picked automatically (nearest to the speaker). */
+  listenerIsAuto: boolean
+  /** The main speaker nearest that listener, or null if there is none. */
+  main: PlacedSpeaker | null
+  mainDistanceM: number | null
+  delayDistanceM: number | null
+  speedMps: number
+  /** null when there is no listener or no main speaker to align to. */
+  result: DelayResult | null
+}
+
+export function delayRows(state: RoomState): DelayRow[] {
+  const mains = soundingMains(state)
+  const speedMps = speedOfSoundMps(state.temperatureC)
+
+  return state.speakers
+    .filter((s) => s.role === 'delay')
+    .map((s) => {
+      const chosen = s.delayListenerId ? state.listeners.find((l) => l.id === s.delayListenerId) : undefined
+      const nearest = [...state.listeners].sort(
+        (a, b) => distance3d(speakerPoint(s), earPoint(a)) - distance3d(speakerPoint(s), earPoint(b)),
+      )[0]
+      const listener = chosen ?? nearest ?? null
+      const base = { speakerId: s.id, name: s.name, listener, listenerIsAuto: !chosen, speedMps }
+      if (!listener || mains.length === 0) {
+        return { ...base, main: null, mainDistanceM: null, delayDistanceM: null, result: null }
+      }
+      const ear = earPoint(listener)
+      // Rule 7: with several mains, use the one nearest this listener.
+      const main = [...mains].sort(
+        (a, b) => distance3d(speakerPoint(a), ear) - distance3d(speakerPoint(b), ear),
+      )[0]
+      const mainDistanceM = distance3d(speakerPoint(main), ear)
+      const delayDistanceM = distance3d(speakerPoint(s), ear)
+      return {
+        ...base,
+        main,
+        mainDistanceM,
+        delayDistanceM,
+        result: delayForSpeaker(mainDistanceM, delayDistanceM, state.temperatureC, state.offsetMs),
+      }
+    })
+}
+
+/** The delay each speaker plays with: 0 for mains, and for delays that cannot be worked out. */
+export function appliedDelaysMs(state: RoomState): Map<string, number> {
+  const delays = new Map(state.speakers.map((s) => [s.id, 0]))
+  for (const row of delayRows(state)) delays.set(row.speakerId, row.result?.delayMs ?? 0)
+  return delays
+}
+
+// ---------------------------------------------------------------- levels
 
 export interface SpeakerRow {
   speakerId: string
   name: string
+  role: SpeakerRole
   model: SpeakerModel | undefined
   powerW: number
   distanceM: number
@@ -18,6 +93,10 @@ export interface SpeakerRow {
   formulaDistanceM: number
   /** Level at the ear, or null when the speaker is not heard. */
   splDb: number | null
+  /** Delay this speaker plays with, ms. */
+  delayMs: number
+  /** When its sound reaches the ear (delay + travel time), or null when not heard. */
+  arrivalMs: number | null
   status: 'ok' | 'no-output' | 'model-missing'
 }
 
@@ -28,24 +107,24 @@ export interface ListenerReport {
   totalDb: number | null
   /** True when the total is above 85 dB. (Rule 11) */
   tooLoud: boolean
+  /** Rule 11: a loud arrival more than 30 ms after the first. */
+  echoRisk: boolean
+  /** Rule 11: a delay speaker is heard before the mains. */
+  imageShift: boolean
 }
 
 export function listenerReport(state: RoomState, listenerId: string): ListenerReport | null {
   const listener = state.listeners.find((l) => l.id === listenerId)
   if (!listener) return null
-  const ear = { x: listener.xM, y: listener.yM, z: listener.earHeightM }
+  const ear = earPoint(listener)
+  const delays = appliedDelaysMs(state)
 
   // Speakers whose model is missing cannot be calculated, so they are not sources.
   const sources: SoundSource[] = []
   for (const s of state.speakers) {
     const model = findModel(state, s.modelId)
     if (model) {
-      sources.push({
-        id: s.id,
-        sensitivityDb: model.sensitivityDb,
-        powerW: s.powerW,
-        position: { x: s.xM, y: s.yM, z: s.heightM },
-      })
+      sources.push({ id: s.id, sensitivityDb: model.sensitivityDb, powerW: s.powerW, position: speakerPoint(s) })
     }
   }
   const levels = listenerLevels(sources, ear)
@@ -53,23 +132,36 @@ export function listenerReport(state: RoomState, listenerId: string): ListenerRe
   const rows: SpeakerRow[] = state.speakers.map((s) => {
     const model = findModel(state, s.modelId)
     const level = levels.sources.find((l) => l.id === s.id)
-    const distanceM = level?.distanceM ?? distance3d({ x: s.xM, y: s.yM, z: s.heightM }, ear)
+    const distanceM = level?.distanceM ?? distance3d(speakerPoint(s), ear)
+    const splDb = level?.splDb ?? null
+    const delayMs = delays.get(s.id) ?? 0
     return {
       speakerId: s.id,
       name: s.name,
+      role: s.role,
       model,
       powerW: s.powerW,
       distanceM,
       formulaDistanceM: Math.max(distanceM, MIN_DISTANCE_M),
-      splDb: level?.splDb ?? null,
+      splDb,
+      delayMs,
+      arrivalMs: splDb === null ? null : arrivalTimeMs(delayMs, distanceM, state.temperatureC),
       status: !model ? 'model-missing' : s.powerW > 0 ? 'ok' : 'no-output',
     }
   })
+
+  const arrivals: Arrival[] = rows.flatMap((r) =>
+    r.splDb === null || r.arrivalMs === null
+      ? []
+      : [{ id: r.speakerId, role: r.role, levelDb: r.splDb, arrivalMs: r.arrivalMs }],
+  )
+  const checks = hearingChecks(arrivals)
 
   return {
     listener,
     rows,
     totalDb: levels.totalDb,
     tooLoud: levels.totalDb !== null && levels.totalDb > HEARING_WARNING_DB,
+    ...checks,
   }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { splAtDistanceDb } from '../acoustics/acoustics'
-import { listenerReport } from './report'
+import { delayForSpeaker } from '../acoustics/delays'
+import { delayRows, listenerReport } from './report'
 import { initialRoomState, roomReducer, type RoomAction, type RoomState } from './room'
 
 function run(...actions: RoomAction[]): RoomState {
@@ -64,5 +65,112 @@ describe('listener report', () => {
     const r = listenerReport(exerciseOneRoom({ type: 'moveListener', id: 'listener-1', xM: 2.5, yM: 6 }), 'listener-1')!
     expect(r.rows[0].distanceM).toBeCloseTo(0.5, 9)
     expect(r.rows[0].formulaDistanceM).toBe(1)
+  })
+})
+
+/**
+ * Exercise 4 in a room: listener at y = 0, main 20 m away along y, delay
+ * speaker 5 m away along y, everything at 1.7 m so 3D distances are exact.
+ */
+function exerciseFourRoom(...more: RoomAction[]): RoomState {
+  return run(
+    { type: 'setRoomSize', widthM: 10, lengthM: 30 },
+    { type: 'addSpeaker' },
+    { type: 'moveSpeaker', id: 'speaker-1', xM: 5, yM: 22 },
+    { type: 'setSpeakerHeight', id: 'speaker-1', heightM: 1.7 },
+    { type: 'addSpeaker' },
+    { type: 'moveSpeaker', id: 'speaker-2', xM: 5, yM: 7 },
+    { type: 'setSpeakerHeight', id: 'speaker-2', heightM: 1.7 },
+    { type: 'setSpeakerRole', id: 'speaker-2', role: 'delay' },
+    { type: 'addListener' },
+    { type: 'moveListener', id: 'listener-1', xM: 5, yM: 2 },
+    ...more,
+  )
+}
+
+describe('delay rows', () => {
+  it('works out exercise 4 in a room: 20 m to the main, 5 m to the delay', () => {
+    const [row] = delayRows(exerciseFourRoom())
+    expect(row.listener?.id).toBe('listener-1')
+    expect(row.listenerIsAuto).toBe(true)
+    expect(row.main?.id).toBe('speaker-1')
+    expect(row.mainDistanceM).toBeCloseTo(20, 9)
+    expect(row.delayDistanceM).toBeCloseTo(5, 9)
+    // Same function the exercise 4 test checks against hand-calculations.json.
+    expect(row.result?.delayMs).toBeCloseTo(delayForSpeaker(20, 5, 20, 15).delayMs, 9)
+  })
+
+  it('gets shorter when the air is warmer', () => {
+    const cool = delayRows(exerciseFourRoom())[0].result!.delayMs
+    const hot = delayRows(exerciseFourRoom({ type: 'setTemperature', temperatureC: 35 }))[0].result!.delayMs
+    expect(hot).toBeLessThan(cool)
+    expect(hot).toBeCloseTo(delayForSpeaker(20, 5, 35, 15).delayMs, 9)
+  })
+
+  it('uses the precedence offset setting', () => {
+    const r = delayRows(exerciseFourRoom({ type: 'setOffset', offsetMs: 10 }))[0].result!
+    expect(r.delayMs).toBeCloseTo(delayForSpeaker(20, 5, 20, 10).delayMs, 9)
+  })
+
+  it('uses the main speaker nearest the listener', () => {
+    const s = exerciseFourRoom(
+      { type: 'addSpeaker' },
+      { type: 'moveSpeaker', id: 'speaker-3', xM: 5, yM: 30 },
+      { type: 'setSpeakerHeight', id: 'speaker-3', heightM: 1.7 },
+    )
+    expect(delayRows(s)[0].main?.id).toBe('speaker-1')
+  })
+
+  it('ignores a main speaker with no output', () => {
+    const s = exerciseFourRoom({ type: 'setSpeakerPower', id: 'speaker-1', powerW: 0 })
+    expect(delayRows(s)[0].result).toBeNull()
+  })
+
+  it('uses a chosen listener instead of the nearest', () => {
+    const s = exerciseFourRoom(
+      { type: 'addListener' },
+      { type: 'moveListener', id: 'listener-2', xM: 5, yM: 0 },
+      { type: 'setDelayListener', id: 'speaker-2', listenerId: 'listener-2' },
+    )
+    const [row] = delayRows(s)
+    expect(row.listener?.id).toBe('listener-2')
+    expect(row.listenerIsAuto).toBe(false)
+    expect(row.delayDistanceM).toBeCloseTo(7, 9)
+  })
+
+  it('has no result with no listeners or no main speakers', () => {
+    expect(delayRows(exerciseFourRoom({ type: 'removeListener', id: 'listener-1' }))[0].result).toBeNull()
+    expect(delayRows(exerciseFourRoom({ type: 'setSpeakerRole', id: 'speaker-1', role: 'delay' }))[0].result).toBeNull()
+  })
+})
+
+describe('arrivals and hearing checks at a listener', () => {
+  it('has the delay speaker arrive exactly the offset after the main', () => {
+    const r = listenerReport(exerciseFourRoom(), 'listener-1')!
+    const main = r.rows.find((x) => x.speakerId === 'speaker-1')!
+    const delay = r.rows.find((x) => x.speakerId === 'speaker-2')!
+    expect(main.delayMs).toBe(0)
+    expect(delay.arrivalMs! - main.arrivalMs!).toBeCloseTo(15, 9)
+    expect(r.echoRisk).toBe(false)
+    expect(r.imageShift).toBe(false)
+  })
+
+  it('flags the image shift when the delay was set for a listener off to the side', () => {
+    // Aligned (with no offset) at listener B beside the delay speaker, the delay is
+    // too short for listener A, who is in line with both speakers.
+    const s = exerciseFourRoom(
+      { type: 'setOffset', offsetMs: 0 },
+      { type: 'addListener' },
+      { type: 'moveListener', id: 'listener-2', xM: 0, yM: 7 },
+      { type: 'setDelayListener', id: 'speaker-2', listenerId: 'listener-2' },
+    )
+    expect(listenerReport(s, 'listener-1')!.imageShift).toBe(true)
+    expect(listenerReport(exerciseFourRoom(), 'listener-1')!.imageShift).toBe(false)
+  })
+
+  it('flags an echo when the offset is set too long', () => {
+    // A 50 ms offset makes the loud delay speaker arrive 50 ms after the main.
+    const r = listenerReport(exerciseFourRoom({ type: 'setOffset', offsetMs: 50 }), 'listener-1')!
+    expect(r.echoRisk).toBe(true)
   })
 })

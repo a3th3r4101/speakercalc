@@ -48,7 +48,17 @@ describe('adding speakers', () => {
   it('adds a numbered speaker at the centre of the room and selects it', () => {
     const s = run({ type: 'addSpeaker' })
     expect(s.speakers).toEqual([
-      { id: 'speaker-1', name: 'Speaker 1', xM: 10, yM: 6, modelId: 'example-12-two-way', powerW: 300, heightM: 2.5 },
+      {
+        id: 'speaker-1',
+        name: 'Speaker 1',
+        xM: 10,
+        yM: 6,
+        modelId: 'example-12-two-way',
+        powerW: 300,
+        heightM: 2.5,
+        role: 'main',
+        delayListenerId: null,
+      },
     ])
     expect(s.selectedId).toBe('speaker-1')
   })
@@ -262,5 +272,45 @@ describe('active listener (whose levels are shown)', () => {
   it('clears when that listener is removed', () => {
     const s = run({ type: 'addListener' }, { type: 'addSpeaker' }, { type: 'removeListener', id: 'listener-1' })
     expect(s.activeListenerId).toBeNull()
+  })
+})
+
+describe('roles, temperature and offset', () => {
+  it('adds speakers as mains, and lets you make one a delay', () => {
+    let s = run({ type: 'addSpeaker' })
+    expect(s.speakers[0]).toMatchObject({ role: 'main', delayListenerId: null })
+    s = roomReducer(s, { type: 'setSpeakerRole', id: 'speaker-1', role: 'delay' })
+    expect(s.speakers[0].role).toBe('delay')
+  })
+
+  it('starts at 20 °C with a 15 ms offset', () => {
+    expect(initialRoomState.temperatureC).toBe(20)
+    expect(initialRoomState.offsetMs).toBe(15)
+  })
+
+  it('ignores a silly temperature or offset', () => {
+    expect(run({ type: 'setTemperature', temperatureC: 99 }).temperatureC).toBe(20)
+    expect(run({ type: 'setTemperature', temperatureC: 35 }).temperatureC).toBe(35)
+    expect(run({ type: 'setOffset', offsetMs: -5 }).offsetMs).toBe(15)
+    expect(run({ type: 'setOffset', offsetMs: 51 }).offsetMs).toBe(15)
+    expect(run({ type: 'setOffset', offsetMs: 0 }).offsetMs).toBe(0)
+  })
+
+  it('aligns a delay speaker to a chosen listener, and not to one that does not exist', () => {
+    let s = run({ type: 'addSpeaker' }, { type: 'addListener' })
+    s = roomReducer(s, { type: 'setDelayListener', id: 'speaker-1', listenerId: 'listener-1' })
+    expect(s.speakers[0].delayListenerId).toBe('listener-1')
+    s = roomReducer(s, { type: 'setDelayListener', id: 'speaker-1', listenerId: 'listener-9' })
+    expect(s.speakers[0].delayListenerId).toBe('listener-1')
+  })
+
+  it('goes back to the nearest listener when the chosen one is removed', () => {
+    const s = run(
+      { type: 'addSpeaker' },
+      { type: 'addListener' },
+      { type: 'setDelayListener', id: 'speaker-1', listenerId: 'listener-1' },
+      { type: 'removeListener', id: 'listener-1' },
+    )
+    expect(s.speakers[0].delayListenerId).toBeNull()
   })
 })
