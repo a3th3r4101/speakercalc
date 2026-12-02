@@ -88,3 +88,14 @@ export function gridStepM(room: RoomSize, targetLines = 10): number {
   }
   return 10 * power
 }
+
+/** A position in metres, with z = height above the floor. */
+export interface Point3 extends Point {
+  /** Metres above the floor. */
+  z: number
+}
+
+/** Straight-line 3D distance between two points, in metres. (CLAUDE.md rule 3) */
+export function distance3d(a: Point3, b: Point3): number {
+  return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)
+}

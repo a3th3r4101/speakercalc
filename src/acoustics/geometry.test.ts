@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampToRoom, distance, fitScale, gridStepM, roomToSvg, svgToRoom } from './geometry'
+import { clampToRoom, distance, distance3d, fitScale, gridStepM, roomToSvg, svgToRoom } from './geometry'
 
 describe('distance', () => {
   it('is 5 m across a 3 m by 4 m right triangle', () => {
@@ -65,5 +65,17 @@ describe('gridStepM', () => {
 
   it('uses 5 m for a 40 m hall', () => {
     expect(gridStepM({ widthM: 25, lengthM: 40 })).toBe(5)
+  })
+})
+
+describe('distance3d', () => {
+  it('is 13 m across a 3, 4, 12 box', () => {
+    expect(distance3d({ x: 0, y: 0, z: 0 }, { x: 3, y: 4, z: 12 })).toBeCloseTo(13, 9)
+  })
+
+  it('equals the flat distance when both points are at the same height', () => {
+    const a = { x: 1, y: 2, z: 1.7 }
+    const b = { x: 7, y: 10, z: 1.7 }
+    expect(distance3d(a, b)).toBeCloseTo(distance(a, b), 9)
   })
 })
