@@ -1,0 +1,49 @@
+{
+  "note": "A deliberately broken library for trying out the importer's error messages. Only the first speaker is valid.",
+  "speakers": [
+    {
+      "id": "broken-good-one",
+      "manufacturer": "Example Audio",
+      "model": "OK-8",
+      "description": "The only valid entry in this file",
+      "sensitivityDb": 93,
+      "powerContinuousW": 150,
+      "maxSplDb": 115,
+      "impedanceOhms": 8,
+      "coverageHorizontalDeg": 90,
+      "coverageVerticalDeg": 60
+    },
+    {
+      "id": "broken-too-loud",
+      "manufacturer": "Example Audio",
+      "model": "LOUD-900",
+      "sensitivityDb": 900,
+      "powerContinuousW": 300,
+      "maxSplDb": 122,
+      "impedanceOhms": 8,
+      "coverageHorizontalDeg": 90,
+      "coverageVerticalDeg": 60
+    },
+    {
+      "id": "broken-missing-power",
+      "manufacturer": "Example Audio",
+      "model": "NOPOWER",
+      "sensitivityDb": 95,
+      "maxSplDb": 120,
+      "impedanceOhms": 8,
+      "coverageHorizontalDeg": 90,
+      "coverageVerticalDeg": 60
+    },
+    {
+      "id": "broken-text-number",
+      "manufacturer": "Example Audio",
+      "model": "TEXT-1",
+      "sensitivityDb": "97 dB",
+      "powerContinuousW": 300,
+      "maxSplDb": 122,
+      "impedanceOhms": 0,
+      "coverageHorizontalDeg": 90,
+      "coverageVerticalDeg": 60
+    }
+  ]
+}
