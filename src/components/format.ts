@@ -13,3 +13,8 @@ export function displayName(name: string): string {
 export function formatW(n: number): string {
   return `${n.toFixed(0)} W`
 }
+
+/** Decibels to 1 decimal place. */
+export function formatDb(n: number): string {
+  return `${n.toFixed(1)} dB`
+}

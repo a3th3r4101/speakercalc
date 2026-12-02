@@ -1,8 +1,10 @@
 import { useReducer } from 'react'
-import { Plus, Ruler, Speaker } from 'lucide-react'
+import { Plus, Ruler, Speaker, UserPlus } from 'lucide-react'
 import { LibraryPanel } from './components/LibraryPanel'
 import { NumberField } from './components/NumberField'
+import { ResultsPanel } from './components/ResultsPanel'
 import { RoomView } from './components/RoomView'
+import { SelectedListener } from './components/SelectedListener'
 import { SelectedSpeaker } from './components/SelectedSpeaker'
 import { MAX_ROOM_M, MIN_ROOM_M, initialRoomState, isValidRoomSideM, roomReducer } from './state/room'
 
@@ -13,6 +15,7 @@ function roomSideError(n: number): string | null {
 function App() {
   const [state, dispatch] = useReducer(roomReducer, initialRoomState)
   const selected = state.speakers.find((s) => s.id === state.selectedId)
+  const selectedListener = state.listeners.find((l) => l.id === state.selectedId)
 
   return (
     <div className="app">
@@ -20,15 +23,24 @@ function App() {
         <h1>
           <Speaker size={24} aria-hidden="true" /> Speaker Planner
         </h1>
-        <button type="button" className="button primary" onClick={() => dispatch({ type: 'addSpeaker' })}>
-          <Plus size={16} aria-hidden="true" /> Add speaker
-        </button>
+        <div className="toolbar-actions">
+          <button type="button" className="button primary" onClick={() => dispatch({ type: 'addSpeaker' })}>
+            <Plus size={16} aria-hidden="true" /> Add speaker
+          </button>
+          <button type="button" className="button" onClick={() => dispatch({ type: 'addListener' })}>
+            <UserPlus size={16} aria-hidden="true" /> Add listener
+          </button>
+        </div>
       </header>
 
       <div className="layout">
         <aside className="sidebar">
           <LibraryPanel state={state} dispatch={dispatch} />
-          <SelectedSpeaker state={state} speaker={selected} dispatch={dispatch} />
+          {selectedListener ? (
+            <SelectedListener listener={selectedListener} dispatch={dispatch} />
+          ) : (
+            <SelectedSpeaker state={state} speaker={selected} dispatch={dispatch} />
+          )}
         </aside>
 
         <section className="panel room-panel">
@@ -57,10 +69,12 @@ function App() {
           </div>
           <RoomView state={state} dispatch={dispatch} />
           <p className="hint">
-            Drag a speaker to move it. With a speaker selected, arrow keys nudge it 0.1 m (Shift: 1 m)
-            and Delete removes it.
+            Drag a speaker (square) or listener (circle) to move it. With one selected, arrow keys
+            nudge it 0.1 m (Shift: 1 m) and Delete removes it.
           </p>
         </section>
+
+        <ResultsPanel state={state} />
       </div>
     </div>
   )

@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import { fitScale, gridStepM, roomToSvg, svgToRoom, type Point } from '../acoustics/geometry'
+import { listenerReport } from '../state/report'
 import { findModel, type RoomAction, type RoomState } from '../state/room'
 import { displayName, formatM, formatW } from './format'
 
@@ -8,6 +9,13 @@ const BOX_W = 800
 const BOX_H = 560
 const PAD = 48
 const SPEAKER_PX = 18
+const LISTENER_R = 9
+
+type Kind = 'speaker' | 'listener'
+
+function moveAction(kind: Kind, id: string, xM: number, yM: number): RoomAction {
+  return kind === 'speaker' ? { type: 'moveSpeaker', id, xM, yM } : { type: 'moveListener', id, xM, yM }
+}
 
 interface Props {
   state: RoomState
@@ -15,10 +23,10 @@ interface Props {
 }
 
 export function RoomView({ state, dispatch }: Props) {
-  const { room, speakers, selectedId } = state
+  const { room, speakers, listeners, selectedId } = state
   const svgRef = useRef<SVGSVGElement>(null)
-  /** Pointer position minus speaker position at the start of a drag, in metres. */
-  const drag = useRef<{ id: string; offset: Point } | null>(null)
+  /** Pointer position minus item position at the start of a drag, in metres. */
+  const drag = useRef<{ kind: Kind; id: string; offset: Point } | null>(null)
 
   const scale = fitScale(room, BOX_W, BOX_H, PAD)
   const roomWpx = room.widthM * scale.pxPerM
@@ -26,6 +34,7 @@ export function RoomView({ state, dispatch }: Props) {
   const viewW = roomWpx + 2 * PAD
   const viewH = roomLpx + 2 * PAD
   const step = gridStepM(room)
+  const report = selectedId ? listenerReport(state, selectedId) : null
 
   /** Mouse/touch position in room metres. */
   function pointerToRoom(e: PointerEvent): Point | null {
@@ -35,28 +44,28 @@ export function RoomView({ state, dispatch }: Props) {
     return svgToRoom({ x: p.x, y: p.y }, scale)
   }
 
-  function startDrag(e: PointerEvent<SVGGElement>, id: string, at: Point) {
+  function startDrag(e: PointerEvent<SVGGElement>, kind: Kind, id: string, at: Point) {
     e.stopPropagation()
     dispatch({ type: 'select', id })
     const p = pointerToRoom(e)
     if (!p) return
     e.currentTarget.setPointerCapture(e.pointerId)
-    drag.current = { id, offset: { x: p.x - at.x, y: p.y - at.y } }
+    drag.current = { kind, id, offset: { x: p.x - at.x, y: p.y - at.y } }
   }
 
   function moveDrag(e: PointerEvent<SVGGElement>) {
     if (!drag.current) return
     const p = pointerToRoom(e)
     if (!p) return
-    const { id, offset } = drag.current
-    dispatch({ type: 'moveSpeaker', id, xM: p.x - offset.x, yM: p.y - offset.y })
+    const { kind, id, offset } = drag.current
+    dispatch(moveAction(kind, id, p.x - offset.x, p.y - offset.y))
   }
 
   function endDrag() {
     drag.current = null
   }
 
-  function handleKey(e: KeyboardEvent<SVGGElement>, id: string, at: Point) {
+  function handleKey(e: KeyboardEvent<SVGGElement>, kind: Kind, id: string, at: Point) {
     const nudge = e.shiftKey ? 1 : 0.1
     const moves: Record<string, Point> = {
       ArrowLeft: { x: -nudge, y: 0 },
@@ -67,10 +76,10 @@ export function RoomView({ state, dispatch }: Props) {
     const m = moves[e.key]
     if (m) {
       e.preventDefault()
-      dispatch({ type: 'moveSpeaker', id, xM: at.x + m.x, yM: at.y + m.y })
+      dispatch(moveAction(kind, id, at.x + m.x, at.y + m.y))
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault()
-      dispatch({ type: 'removeSpeaker', id })
+      dispatch(kind === 'speaker' ? { type: 'removeSpeaker', id } : { type: 'removeListener', id })
     }
   }
 
@@ -89,7 +98,7 @@ export function RoomView({ state, dispatch }: Props) {
       className="room"
       viewBox={`0 0 ${viewW} ${viewH}`}
       role="group"
-      aria-label={`Room, ${formatM(room.widthM)} wide by ${formatM(room.lengthM)} long, ${speakers.length} speakers`}
+      aria-label={`Room, ${formatM(room.widthM)} wide by ${formatM(room.lengthM)} long, ${speakers.length} speakers, ${listeners.length} listeners`}
       onPointerDown={() => dispatch({ type: 'select', id: null })}
     >
       {/* Floor */}
@@ -145,6 +154,23 @@ export function RoomView({ state, dispatch }: Props) {
         </text>
       )}
 
+      {/* Sound paths from the selected listener to each speaker */}
+      {report &&
+        report.rows.map((r) => {
+          const sp = speakers.find((s) => s.id === r.speakerId)
+          if (!sp) return null
+          const a = roomToSvg({ x: sp.xM, y: sp.yM }, scale)
+          const b = roomToSvg({ x: report.listener.xM, y: report.listener.yM }, scale)
+          return (
+            <g key={`path-${r.speakerId}`} aria-hidden="true">
+              <line className={`sound-path${r.status === 'ok' ? '' : ' is-silent'}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+              <text className="path-label" x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 6} textAnchor="middle">
+                {formatM(r.distanceM)}
+              </text>
+            </g>
+          )
+        })}
+
       {/* Speakers */}
       {speakers.map((s) => {
         const at = { x: s.xM, y: s.yM }
@@ -165,12 +191,12 @@ export function RoomView({ state, dispatch }: Props) {
             role="button"
             aria-pressed={selected}
             aria-label={`${displayName(s.name)}, ${detail}, at ${formatM(s.xM)} across, ${formatM(s.yM)} along. Drag or use arrow keys to move, Delete to remove.`}
-            onPointerDown={(e) => startDrag(e, s.id, at)}
+            onPointerDown={(e) => startDrag(e, 'speaker', s.id, at)}
             onPointerMove={moveDrag}
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
             onFocus={() => dispatch({ type: 'select', id: s.id })}
-            onKeyDown={(e) => handleKey(e, s.id, at)}
+            onKeyDown={(e) => handleKey(e, 'speaker', s.id, at)}
           >
             {/* Larger invisible target makes it easier to grab on touch screens. */}
             <circle className="speaker-hit" cx={p.x} cy={p.y} r={SPEAKER_PX} />
@@ -202,6 +228,36 @@ export function RoomView({ state, dispatch }: Props) {
               textAnchor="middle"
             >
               {detail}
+            </text>
+          </g>
+        )
+      })}
+
+      {/* Listeners */}
+      {listeners.map((l) => {
+        const at = { x: l.xM, y: l.yM }
+        const p = roomToSvg(at, scale)
+        const selected = l.id === selectedId
+        return (
+          <g
+            key={l.id}
+            className={`listener${selected ? ' is-selected' : ''}`}
+            tabIndex={0}
+            role="button"
+            aria-pressed={selected}
+            aria-label={`${displayName(l.name)}, listener at ${formatM(l.xM)} across, ${formatM(l.yM)} along. Drag or use arrow keys to move, Delete to remove.`}
+            onPointerDown={(e) => startDrag(e, 'listener', l.id, at)}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onFocus={() => dispatch({ type: 'select', id: l.id })}
+            onKeyDown={(e) => handleKey(e, 'listener', l.id, at)}
+          >
+            <circle className="speaker-hit" cx={p.x} cy={p.y} r={LISTENER_R + 8} />
+            {selected && <circle className="listener-ring" cx={p.x} cy={p.y} r={LISTENER_R + 6} />}
+            <circle className="listener-dot" cx={p.x} cy={p.y} r={LISTENER_R} />
+            <text className="speaker-label" x={p.x} y={p.y - LISTENER_R - 10} textAnchor="middle">
+              {displayName(l.name)}
             </text>
           </g>
         )

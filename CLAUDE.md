@@ -136,8 +136,11 @@ Use these formulas and no others. `log` means log10.
   `impedanceOhms`, `coverageHorizontalDeg`, `coverageVerticalDeg`. Keep the
   format in `data/speakers.example.json`.
 - **Placed speaker** (in the room): its own `id`, `modelId`, `xM`, `yM`,
-  `heightM`, `aimDeg`, `powerW`, and `role` (`"main"` or `"delay"`, set by the
-  user).
+  `heightM` (default 2.5 m), `aimDeg`, `powerW`, and `role` (`"main"` or
+  `"delay"`, set by the user). `aimDeg` and `role` arrive with coverage and
+  delays.
+- **Listener**: `id`, `name` (Listener A, B, ...), `xM`, `yM`, `earHeightM`
+  (default 1.7 m). Speaker and ear heights must be 0–30 m.
 - Import validation: required fields must be present and numeric, within
   these ranges: sensitivity 70–115 dB, power 1–20000 W, max SPL 80–160 dB,
   impedance 2–32 Ω, coverage 5–360°. **Reject only the bad speakers**, load

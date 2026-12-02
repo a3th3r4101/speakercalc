@@ -1,0 +1,104 @@
+import { TriangleAlert, User } from 'lucide-react'
+import { HEARING_WARNING_DB } from '../acoustics/levels'
+import { listenerReport, type SpeakerRow } from '../state/report'
+import type { RoomState } from '../state/room'
+import { displayName, formatDb, formatM, formatW } from './format'
+
+interface Props {
+  state: RoomState
+}
+
+/** The working for one speaker's level, as numbers in the formula. */
+function working(r: SpeakerRow): string {
+  if (r.status === 'model-missing') return 'Model not in library: not counted'
+  if (r.status === 'no-output' || r.splDb === null) return '0 W: no output, not counted'
+  const clamp = r.formulaDistanceM !== r.distanceM ? ' (under 1 m counts as 1 m)' : ''
+  return `${r.model!.sensitivityDb} + 10·log(${r.powerW}) − 20·log(${r.formulaDistanceM.toFixed(2)}) = ${formatDb(r.splDb)}${clamp}`
+}
+
+export function ResultsPanel({ state }: Props) {
+  const report = state.selectedId ? listenerReport(state, state.selectedId) : null
+
+  if (!report) {
+    return (
+      <section className="panel results">
+        <h2>
+          <User size={18} aria-hidden="true" /> Levels
+        </h2>
+        <p className="hint">
+          {state.listeners.length === 0
+            ? 'Press “Add listener” to see how loud it is at a spot in the room.'
+            : 'Select a listener in the room to see the level from each speaker.'}
+        </p>
+      </section>
+    )
+  }
+
+  const { listener, rows, totalDb, tooLoud } = report
+  const heard = rows.filter((r) => r.splDb !== null)
+
+  return (
+    <section className="panel results" aria-live="polite">
+      <div>
+        <h2>
+          <User size={18} aria-hidden="true" /> {displayName(listener.name)}
+        </h2>
+        <p className="hint">
+          {formatM(listener.xM)} across, {formatM(listener.yM)} along, ears at {formatM(listener.earHeightM)}
+        </p>
+      </div>
+
+      <div>
+        <p className="hint">Combined level</p>
+        <p className={`total${tooLoud ? ' is-loud' : ''}`}>{totalDb === null ? 'No sound' : formatDb(totalDb)}</p>
+        {tooLoud && (
+          <p className="warning" role="alert">
+            <TriangleAlert size={16} aria-hidden="true" /> Above {HEARING_WARNING_DB} dB, the workplace limit
+            for an 8-hour day. Every 3 dB more halves the safe time.
+          </p>
+        )}
+        {totalDb === null && <p className="hint">No speaker with output can be heard here.</p>}
+      </div>
+
+      {rows.length === 0 ? (
+        <p className="hint">No speakers in the room yet.</p>
+      ) : (
+        <table className="levels">
+          <thead>
+            <tr>
+              <th scope="col">Speaker</th>
+              <th scope="col" className="num">Distance</th>
+              <th scope="col" className="num">Level</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.speakerId} className={r.splDb === null ? 'is-silent' : undefined}>
+                <td>
+                  <strong>{displayName(r.name)}</strong>
+                  <span className="row-detail">
+                    {r.model ? `${r.model.model}, ${formatW(r.powerW)}` : 'model missing'}
+                  </span>
+                  <span className="row-working">{working(r)}</span>
+                </td>
+                <td className="num">{formatM(r.distanceM)}</td>
+                <td className="num">{r.splDb === null ? '–' : formatDb(r.splDb)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {heard.length > 1 && totalDb !== null && (
+        <p className="row-working">
+          Total = 10·log({heard.map((r) => `10^(${r.splDb!.toFixed(1)}/10)`).join(' + ')}) = {formatDb(totalDb)}
+        </p>
+      )}
+
+      <p className="hint">
+        Direct sound only, using true 3D distances. Speaker coverage angles and room reverb are not
+        included yet.
+      </p>
+    </section>
+  )
+}

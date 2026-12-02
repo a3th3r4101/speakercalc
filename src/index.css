@@ -18,6 +18,8 @@
   --wall: #1c1f24;
   --speaker: #c62828;
   --error: #b3261e;
+  --listener: #1565c0;
+  --listener-fill: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -35,6 +37,8 @@
     --wall: #e8eaed;
     --speaker: #ef6b6b;
     --error: #ff8a80;
+    --listener: #6ea8ff;
+    --listener-fill: #1a1e24;
   }
 }
 
@@ -80,12 +84,27 @@ h2 {
 }
 
 /* Layout: sidebar and room side by side, stacked on narrow screens */
+.toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .layout {
   display: grid;
-  grid-template-columns: 18rem 1fr;
+  grid-template-columns: 18rem minmax(0, 1fr) 21rem;
   gap: 1rem;
   padding: 1rem;
   align-items: start;
+}
+
+@media (max-width: 75rem) {
+  .layout {
+    grid-template-columns: 18rem minmax(0, 1fr);
+  }
+  .results {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 48rem) {
@@ -392,6 +411,105 @@ h2 {
 .speaker-detail.is-warning {
   fill: var(--error) !important;
   font-weight: 600;
+}
+
+.listener {
+  cursor: grab;
+  outline: none;
+}
+
+.listener-dot {
+  fill: var(--listener-fill);
+  stroke: var(--listener);
+  stroke-width: 3;
+}
+
+.listener.is-selected .listener-dot {
+  fill: var(--listener);
+}
+
+.listener-ring {
+  fill: none;
+  stroke: var(--listener);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+
+.listener:focus-visible .listener-dot {
+  stroke: var(--focus);
+}
+
+.sound-path {
+  stroke: var(--muted);
+  stroke-width: 1.25;
+  stroke-dasharray: 6 4;
+}
+
+.sound-path.is-silent {
+  opacity: 0.35;
+}
+
+.path-label {
+  font-size: 10px;
+  fill: var(--muted) !important;
+}
+
+/* Results */
+.total {
+  margin: 0;
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.total.is-loud {
+  color: var(--error);
+}
+
+.levels {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.levels th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+  padding: 0.3rem 0.25rem;
+}
+
+.levels td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.4rem 0.25rem;
+  vertical-align: top;
+}
+
+.levels .num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.levels tr.is-silent td {
+  color: var(--muted);
+}
+
+.row-detail {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.row-working {
+  display: block;
+  margin: 0.15rem 0 0;
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .speaker-label {

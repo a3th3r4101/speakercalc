@@ -10,6 +10,7 @@ import {
   type RoomState,
 } from '../state/room'
 import { NumberField } from './NumberField'
+import { heightError } from './SelectedListener'
 import { displayName, formatW } from './format'
 
 interface Props {
@@ -28,8 +29,8 @@ export function SelectedSpeaker({ state, speaker, dispatch }: Props) {
       <section className="panel">
         <h2>Selected speaker</h2>
         <p className="hint">
-          Select a speaker in the room to rename it, change its model or power, set its exact
-          position or remove it.
+          Select a speaker or listener in the room to change it. Speakers have a model, power,
+          height and position; listeners have a position and ear height.
         </p>
       </section>
     )
@@ -100,6 +101,13 @@ export function SelectedSpeaker({ state, speaker, dispatch }: Props) {
       )}
       {speaker.powerW === 0 && <p className="hint">0 W means this speaker has no output.</p>}
 
+      <NumberField
+        label="Height (m)"
+        value={speaker.heightM}
+        step={0.1}
+        validate={heightError}
+        onCommit={(heightM) => dispatch({ type: 'setSpeakerHeight', id, heightM })}
+      />
       <div className="field-row">
         <NumberField
           label="Across, x (m)"
