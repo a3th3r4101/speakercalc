@@ -17,7 +17,7 @@ function working(r: SpeakerRow): string {
 }
 
 export function ResultsPanel({ state }: Props) {
-  const report = state.selectedId ? listenerReport(state, state.selectedId) : null
+  const report = state.activeListenerId ? listenerReport(state, state.activeListenerId) : null
 
   if (!report) {
     return (
@@ -38,7 +38,7 @@ export function ResultsPanel({ state }: Props) {
   const heard = rows.filter((r) => r.splDb !== null)
 
   return (
-    <section className="panel results" aria-live="polite">
+    <section className="panel results">
       <div>
         <h2>
           <User size={18} aria-hidden="true" /> {displayName(listener.name)}

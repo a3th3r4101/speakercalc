@@ -242,3 +242,25 @@ describe('listeners', () => {
     expect(s.selectedId).toBeNull()
   })
 })
+
+describe('active listener (whose levels are shown)', () => {
+  it('is the listener just added', () => {
+    expect(run({ type: 'addListener' }).activeListenerId).toBe('listener-1')
+  })
+
+  it('stays the same when a speaker is selected, so levels stay on screen', () => {
+    const s = run({ type: 'addListener' }, { type: 'addSpeaker' }, { type: 'select', id: 'speaker-1' })
+    expect(s.selectedId).toBe('speaker-1')
+    expect(s.activeListenerId).toBe('listener-1')
+  })
+
+  it('changes when another listener is selected', () => {
+    const s = run({ type: 'addListener' }, { type: 'addListener' }, { type: 'select', id: 'listener-1' })
+    expect(s.activeListenerId).toBe('listener-1')
+  })
+
+  it('clears when that listener is removed', () => {
+    const s = run({ type: 'addListener' }, { type: 'addSpeaker' }, { type: 'removeListener', id: 'listener-1' })
+    expect(s.activeListenerId).toBeNull()
+  })
+})

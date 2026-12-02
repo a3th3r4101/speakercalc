@@ -10,7 +10,7 @@ import {
   type RoomState,
 } from '../state/room'
 import { NumberField } from './NumberField'
-import { heightError } from './SelectedListener'
+import { heightError } from './validation'
 import { displayName, formatW } from './format'
 
 interface Props {

@@ -1,15 +1,12 @@
 import { Trash2 } from 'lucide-react'
-import { MAX_HEIGHT_M, MIN_HEIGHT_M, isValidHeightM, type Listener, type RoomAction } from '../state/room'
+import type { Listener, RoomAction } from '../state/room'
+import { heightError } from './validation'
 import { NumberField } from './NumberField'
 import { displayName } from './format'
 
 interface Props {
   listener: Listener
   dispatch: (a: RoomAction) => void
-}
-
-export function heightError(n: number): string | null {
-  return isValidHeightM(n) ? null : `Use ${MIN_HEIGHT_M} to ${MAX_HEIGHT_M} m`
 }
 
 export function SelectedListener({ listener, dispatch }: Props) {

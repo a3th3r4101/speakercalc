@@ -34,7 +34,7 @@ export function RoomView({ state, dispatch }: Props) {
   const viewW = roomWpx + 2 * PAD
   const viewH = roomLpx + 2 * PAD
   const step = gridStepM(room)
-  const report = selectedId ? listenerReport(state, selectedId) : null
+  const report = state.activeListenerId ? listenerReport(state, state.activeListenerId) : null
 
   /** Mouse/touch position in room metres. */
   function pointerToRoom(e: PointerEvent): Point | null {

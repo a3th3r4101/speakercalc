@@ -60,6 +60,11 @@ export interface RoomState {
   listeners: Listener[]
   /** Id of the selected speaker or listener (ids start "speaker-" or "listener-"). */
   selectedId: string | null
+  /**
+   * The listener whose levels are shown. It stays set while a speaker is
+   * selected, so you can change a speaker and watch the level change.
+   */
+  activeListenerId: string | null
   /** Used to make the next speaker id and default name. Never reused. */
   nextNumber: number
   /** Same, for listeners. */
@@ -95,6 +100,7 @@ export const initialRoomState: RoomState = {
   speakers: [],
   listeners: [],
   selectedId: null,
+  activeListenerId: null,
   nextNumber: 1,
   nextListenerNumber: 1,
 }
@@ -226,6 +232,7 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
         ...state,
         listeners: [...state.listeners, listener],
         selectedId: listener.id,
+        activeListenerId: listener.id,
         nextListenerNumber: n + 1,
       }
     }
@@ -241,6 +248,7 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
         ...state,
         listeners: state.listeners.filter((l) => l.id !== action.id),
         selectedId: state.selectedId === action.id ? null : state.selectedId,
+        activeListenerId: state.activeListenerId === action.id ? null : state.activeListenerId,
       }
     case 'removeSpeaker':
       return {
@@ -248,7 +256,13 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
         speakers: state.speakers.filter((s) => s.id !== action.id),
         selectedId: state.selectedId === action.id ? null : state.selectedId,
       }
-    case 'select':
-      return { ...state, selectedId: action.id }
+    case 'select': {
+      const isListener = state.listeners.some((l) => l.id === action.id)
+      return {
+        ...state,
+        selectedId: action.id,
+        activeListenerId: isListener ? action.id : state.activeListenerId,
+      }
+    }
   }
 }
