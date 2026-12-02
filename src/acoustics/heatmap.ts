@@ -4,7 +4,7 @@
  * listener positions.
  */
 import type { RoomSize } from './geometry'
-import { listenerLevels, type SoundSource } from './levels'
+import { listenerLevels, type LevelOptions, type SoundSource } from './levels'
 
 /** At most this many cells along the room's longer side. */
 export const MAX_CELLS_LONG_SIDE = 60
@@ -35,13 +35,18 @@ export function gridShape(room: RoomSize): { cols: number; rows: number; cellWM:
 }
 
 /** Combined level at every cell centre, at the given ear height. */
-export function levelGrid(room: RoomSize, sources: readonly SoundSource[], earHeightM: number): LevelGrid {
+export function levelGrid(
+  room: RoomSize,
+  sources: readonly SoundSource[],
+  earHeightM: number,
+  options: LevelOptions = {},
+): LevelGrid {
   const shape = gridShape(room)
   const levels: (number | null)[] = []
   for (let r = 0; r < shape.rows; r++) {
     for (let c = 0; c < shape.cols; c++) {
       const ear = { x: (c + 0.5) * shape.cellWM, y: (r + 0.5) * shape.cellLM, z: earHeightM }
-      levels.push(listenerLevels(sources, ear).totalDb)
+      levels.push(listenerLevels(sources, ear, options).totalDb)
     }
   }
   return { ...shape, levels }
