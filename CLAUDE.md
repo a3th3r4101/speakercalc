@@ -160,7 +160,7 @@ Use these formulas and no others. `log` means log10.
   `npm run check` passes and, for anything visible, once I have checked it in
   the browser. Write a clear message: a short summary line, then what changed
   and why. Never commit `hand-calculations.json` changes made by the AI.
-  Do not push unless asked.
+  Push to `origin` (our fork) straight after each commit.
 
 ## Definition of done
 
