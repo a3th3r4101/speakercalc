@@ -4,6 +4,7 @@
  * on its own.
  */
 import example from '../../data/speakers.example.json'
+import { bearingDeg } from '../acoustics/coverage'
 import { clampToRoom, distance, type RoomSize } from '../acoustics/geometry'
 import { checkLibrary, type SpeakerModel } from '../speakers/library'
 
@@ -29,9 +30,16 @@ export const MAX_TEMPERATURE_C = 55
 export const MIN_OFFSET_MS = 0
 export const MAX_OFFSET_MS = 50
 
+/** Ceiling height we accept, m. Used for the room volume in the reverb sum. */
+export const MIN_CEILING_M = 1
+export const MAX_CEILING_M = 50
+/** Average absorption we accept: more than 0 (no reverb would be infinite) and less than 1. */
+export const MIN_ABSORPTION = 0.01
+export const MAX_ABSORPTION = 0.99
+
 export type SpeakerRole = 'main' | 'delay'
 
-/** A speaker placed in the room. Aim comes with coverage angles. */
+/** A speaker placed in the room. */
 export interface PlacedSpeaker {
   id: string
   name: string
@@ -45,6 +53,8 @@ export interface PlacedSpeaker {
   powerW: number
   /** Metres above the floor. */
   heightM: number
+  /** Compass direction the speaker points, 0 to 360°: 0° toward +y, 90° toward +x. (Rule 4) */
+  aimDeg: number
   /** Main speakers play with no delay; delay speakers are held back. (Rule 7) */
   role: SpeakerRole
   /**
@@ -66,6 +76,12 @@ export interface Listener {
 
 export interface RoomState {
   room: RoomSize
+  /** Ceiling height, m. */
+  ceilingM: number
+  /** Average absorption of the room's surfaces, 0.01 to 0.99. (Rule 6) */
+  absorption: number
+  /** Whether the reverberant level is added to every speaker's level. (Rule 6) */
+  reverbOn: boolean
   /** Air temperature, °C. Sets the speed of sound. (Rule 1) */
   temperatureC: number
   /** Precedence offset added to every delay, ms. (Rule 7) */
@@ -102,6 +118,11 @@ export type RoomAction =
   | { type: 'setSpeakerPower'; id: string; powerW: number }
   | { type: 'setSpeakerHeight'; id: string; heightM: number }
   | { type: 'setSpeakerRole'; id: string; role: SpeakerRole }
+  | { type: 'setSpeakerAim'; id: string; aimDeg: number }
+  | { type: 'aimAtListener'; id: string; listenerId: string }
+  | { type: 'setCeiling'; ceilingM: number }
+  | { type: 'setAbsorption'; absorption: number }
+  | { type: 'setReverb'; on: boolean }
   | { type: 'setDelayListener'; id: string; listenerId: string | null }
   | { type: 'setTemperature'; temperatureC: number }
   | { type: 'setOffset'; offsetMs: number }
@@ -118,6 +139,9 @@ export const EXAMPLE_LIBRARY: SpeakerModel[] = checkLibrary(example).models
 
 export const initialRoomState: RoomState = {
   room: { widthM: 20, lengthM: 12 },
+  ceilingM: 5,
+  absorption: 0.2,
+  reverbOn: true,
   temperatureC: 20,
   offsetMs: 15,
   library: EXAMPLE_LIBRARY,
@@ -139,6 +163,21 @@ export function isValidRoomSideM(n: number): boolean {
 /** True when n is a usable amplifier power in watts. */
 export function isValidPowerW(n: number): boolean {
   return Number.isFinite(n) && n >= MIN_POWER_W && n <= MAX_POWER_W
+}
+
+/** True when n is a usable ceiling height in metres. */
+export function isValidCeilingM(n: number): boolean {
+  return Number.isFinite(n) && n >= MIN_CEILING_M && n <= MAX_CEILING_M
+}
+
+/** True when n is a usable average absorption coefficient. */
+export function isValidAbsorption(n: number): boolean {
+  return Number.isFinite(n) && n >= MIN_ABSORPTION && n <= MAX_ABSORPTION
+}
+
+/** An angle in degrees turned into 0 (inclusive) to 360 (exclusive). */
+export function normaliseDeg(deg: number): number {
+  return ((deg % 360) + 360) % 360
 }
 
 /** True when n is a usable air temperature in °C. */
@@ -235,6 +274,7 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
         modelId: model.id,
         powerW: model.powerContinuousW,
         heightM: DEFAULT_SPEAKER_HEIGHT_M,
+        aimDeg: 0,
         role: 'main',
         delayListenerId: null,
       }
@@ -258,6 +298,25 @@ export function roomReducer(state: RoomState, action: RoomAction): RoomState {
     case 'setSpeakerHeight':
       if (!isValidHeightM(action.heightM)) return state
       return updateSpeaker(state, action.id, { heightM: action.heightM })
+    case 'setSpeakerAim':
+      if (!Number.isFinite(action.aimDeg)) return state
+      return updateSpeaker(state, action.id, { aimDeg: normaliseDeg(action.aimDeg) })
+    case 'aimAtListener': {
+      const speaker = state.speakers.find((s) => s.id === action.id)
+      const listener = state.listeners.find((l) => l.id === action.listenerId)
+      if (!speaker || !listener) return state
+      if (speaker.xM === listener.xM && speaker.yM === listener.yM) return state
+      const aim = bearingDeg({ x: speaker.xM, y: speaker.yM }, { x: listener.xM, y: listener.yM })
+      return updateSpeaker(state, action.id, { aimDeg: Math.round(aim * 10) / 10 })
+    }
+    case 'setCeiling':
+      if (!isValidCeilingM(action.ceilingM)) return state
+      return { ...state, ceilingM: action.ceilingM }
+    case 'setAbsorption':
+      if (!isValidAbsorption(action.absorption)) return state
+      return { ...state, absorption: action.absorption }
+    case 'setReverb':
+      return { ...state, reverbOn: action.on }
     case 'setSpeakerRole':
       return updateSpeaker(state, action.id, { role: action.role })
     case 'setDelayListener':

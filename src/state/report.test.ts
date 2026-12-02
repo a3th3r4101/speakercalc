@@ -1,22 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { splAtDistanceDb } from '../acoustics/acoustics'
 import { delayForSpeaker } from '../acoustics/delays'
-import { delayRows, levelAt, listenerReport, loudnessMap } from './report'
+import { expected, handCase, tolerance } from '../acoustics/handCases'
+import { delayRows, levelAt, listenerReport, loudnessMap, reverbSummary } from './report'
 import { initialRoomState, roomReducer, type RoomAction, type RoomState } from './room'
 
 function run(...actions: RoomAction[]): RoomState {
   return actions.reduce(roomReducer, initialRoomState)
 }
 
-/** One EX-12 speaker and one listener, both at 1.7 m, 8 m apart along x. */
+/**
+ * One EX-12 speaker and one listener, both at 1.7 m, 8 m apart along x,
+ * with the speaker aimed at the listener and reverb off: exercise 1's
+ * direct, on-axis level.
+ */
 function exerciseOneRoom(...more: RoomAction[]): RoomState {
   return run(
+    { type: 'setReverb', on: false },
     { type: 'addSpeaker' },
     { type: 'moveSpeaker', id: 'speaker-1', xM: 2, yM: 6 },
     { type: 'setSpeakerHeight', id: 'speaker-1', heightM: 1.7 },
     { type: 'setSpeakerPower', id: 'speaker-1', powerW: 100 },
     { type: 'addListener' },
     { type: 'moveListener', id: 'listener-1', xM: 10, yM: 6 },
+    { type: 'aimAtListener', id: 'speaker-1', listenerId: 'listener-1' },
     ...more,
   )
 }
@@ -84,6 +91,8 @@ function exerciseFourRoom(...more: RoomAction[]): RoomState {
     { type: 'setSpeakerRole', id: 'speaker-2', role: 'delay' },
     { type: 'addListener' },
     { type: 'moveListener', id: 'listener-1', xM: 5, yM: 2 },
+    { type: 'aimAtListener', id: 'speaker-1', listenerId: 'listener-1' },
+    { type: 'aimAtListener', id: 'speaker-2', listenerId: 'listener-1' },
     ...more,
   )
 }
@@ -203,5 +212,42 @@ describe('loudness map', () => {
     const other = { ...initialRoomState.library[1], id: 'only-model' }
     const missing = roomReducer(s, { type: 'loadLibrary', models: [other], source: 'x.json' })
     expect(loudnessMap(missing).levels.every((l) => l === null)).toBe(true)
+  })
+})
+
+describe('coverage and reverb in the room', () => {
+  it('aims a speaker at a listener, which puts them on axis (0 dB off-axis loss)', () => {
+    const r = listenerReport(exerciseOneRoom(), 'listener-1')!
+    expect(r.rows[0].offAxisAngleDeg).toBeCloseTo(0, 6)
+    expect(r.rows[0].offAxisDb).toBeCloseTo(0, 6)
+  })
+
+  it('takes off the hand-checked edge loss when the listener is at the edge of coverage', () => {
+    // The EX-12 has 90° coverage; aimed 45° off the listener puts them on the edge.
+    const s = exerciseOneRoom({ type: 'setSpeakerAim', id: 'speaker-1', aimDeg: 90 + 45 })
+    const r = listenerReport(s, 'listener-1')!
+    expect(Math.abs(r.rows[0].offAxisDb - expected('coverage-edge', 'offAxisDb'))).toBeLessThanOrEqual(tolerance('db'))
+  })
+
+  it('matches the hand-checked RT60 and direct-plus-reverb level in the same room', () => {
+    const id = 'direct-plus-reverb'
+    const i = handCase(id).inputs
+    const s = exerciseOneRoom(
+      { type: 'setRoomSize', widthM: i.widthM, lengthM: i.lengthM },
+      { type: 'setCeiling', ceilingM: i.heightM },
+      { type: 'setAbsorption', absorption: i.absorption },
+      { type: 'setReverb', on: true },
+    )
+    expect(Math.abs(reverbSummary(s).rt60S - expected('sabine-rt60', 'rt60S'))).toBeLessThanOrEqual(tolerance('s'))
+    const r = listenerReport(s, 'listener-1')!
+    expect(Math.abs(r.rows[0].reverbDb! - expected('reverb-level', 'reverbDb'))).toBeLessThanOrEqual(tolerance('db'))
+    expect(Math.abs(r.totalDb! - expected(id, 'totalDb'))).toBeLessThanOrEqual(tolerance('db'))
+  })
+
+  it('leaves reverb out of the arrival-time checks', () => {
+    const s = exerciseFourRoom({ type: 'setReverb', on: true })
+    const r = listenerReport(s, 'listener-1')!
+    expect(r.echoRisk).toBe(false)
+    expect(r.rows.every((row) => row.reverbDb !== null)).toBe(true)
   })
 })

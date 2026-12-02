@@ -6,7 +6,8 @@ import { MIN_DISTANCE_M, speedOfSoundMps } from '../acoustics/acoustics'
 import { arrivalTimeMs, delayForSpeaker, hearingChecks, type Arrival, type DelayResult } from '../acoustics/delays'
 import { distance3d, type Point3 } from '../acoustics/geometry'
 import { levelGrid, type LevelGrid } from '../acoustics/heatmap'
-import { HEARING_WARNING_DB, listenerLevels, type SoundSource } from '../acoustics/levels'
+import { HEARING_WARNING_DB, listenerLevels, type LevelOptions, type SoundSource } from '../acoustics/levels'
+import { roomConstantM2, roomSurfaceM2, roomVolumeM3, rt60S, type RoomBox } from '../acoustics/reverb'
 import type { SpeakerModel } from '../speakers/library'
 import { DEFAULT_EAR_HEIGHT_M, findModel, type Listener, type PlacedSpeaker, type RoomState, type SpeakerRole } from './room'
 
@@ -94,20 +95,51 @@ export function soundSources(state: RoomState): SoundSource[] {
   for (const s of state.speakers) {
     const model = findModel(state, s.modelId)
     if (model) {
-      sources.push({ id: s.id, sensitivityDb: model.sensitivityDb, powerW: s.powerW, position: speakerPoint(s) })
+      sources.push({
+        id: s.id,
+        sensitivityDb: model.sensitivityDb,
+        powerW: s.powerW,
+        position: speakerPoint(s),
+        aimDeg: s.aimDeg,
+        coverageHorizontalDeg: model.coverageHorizontalDeg,
+        coverageVerticalDeg: model.coverageVerticalDeg,
+      })
     }
   }
   return sources
 }
 
+/** The room as a box for the reverb sums. */
+export function roomBox(state: RoomState): RoomBox {
+  return { widthM: state.room.widthM, lengthM: state.room.lengthM, heightM: state.ceilingM, absorption: state.absorption }
+}
+
+export interface ReverbSummary {
+  volumeM3: number
+  surfaceM2: number
+  rt60S: number
+  roomConstantM2: number
+}
+
+/** The room's reverb figures (rule 6), worked out whether or not reverb is switched on. */
+export function reverbSummary(state: RoomState): ReverbSummary {
+  const box = roomBox(state)
+  return { volumeM3: roomVolumeM3(box), surfaceM2: roomSurfaceM2(box), rt60S: rt60S(box), roomConstantM2: roomConstantM2(box) }
+}
+
+/** Options for the level sums: adds the room constant when reverb is on. */
+export function levelOptions(state: RoomState): LevelOptions {
+  return state.reverbOn ? { roomConstantM2: roomConstantM2(roomBox(state)) } : {}
+}
+
 /** The loudness map at standing ear height. */
 export function loudnessMap(state: RoomState): LevelGrid {
-  return levelGrid(state.room, soundSources(state), DEFAULT_EAR_HEIGHT_M)
+  return levelGrid(state.room, soundSources(state), DEFAULT_EAR_HEIGHT_M, levelOptions(state))
 }
 
 /** Combined level at one spot at standing ear height, or null if nothing is heard. */
 export function levelAt(state: RoomState, xM: number, yM: number): number | null {
-  return listenerLevels(soundSources(state), { x: xM, y: yM, z: DEFAULT_EAR_HEIGHT_M }).totalDb
+  return listenerLevels(soundSources(state), { x: xM, y: yM, z: DEFAULT_EAR_HEIGHT_M }, levelOptions(state)).totalDb
 }
 
 export interface SpeakerRow {
@@ -119,7 +151,15 @@ export interface SpeakerRow {
   distanceM: number
   /** Distance used in the formula: under 1 m counts as 1 m. (Rule 10) */
   formulaDistanceM: number
-  /** Level at the ear, or null when the speaker is not heard. */
+  /** Horizontal angle off the speaker's aim, degrees. */
+  offAxisAngleDeg: number
+  /** Off-axis loss, dB (0 or negative). (Rule 4) */
+  offAxisDb: number
+  /** Direct level at the ear, including the off-axis loss, or null when not heard. */
+  directDb: number | null
+  /** This speaker's reverberant level, or null when reverb is off or it is not heard. */
+  reverbDb: number | null
+  /** Direct and reverb combined: this speaker's level at the ear, or null when not heard. */
   splDb: number | null
   /** Delay this speaker plays with, ms. */
   delayMs: number
@@ -150,13 +190,14 @@ export function listenerReport(state: RoomState, listenerId: string): ListenerRe
   const delays = appliedDelaysMs(state)
   const unset = unsetDelayIds(state)
 
-  const levels = listenerLevels(soundSources(state), ear)
+  const levels = listenerLevels(soundSources(state), ear, levelOptions(state))
 
   const rows: SpeakerRow[] = state.speakers.map((s) => {
     const model = findModel(state, s.modelId)
     const level = levels.sources.find((l) => l.id === s.id)
     const distanceM = level?.distanceM ?? distance3d(speakerPoint(s), ear)
     const splDb = level?.splDb ?? null
+    const directDb = level?.directDb ?? null
     const delayMs = delays.get(s.id) ?? 0
     return {
       speakerId: s.id,
@@ -166,18 +207,23 @@ export function listenerReport(state: RoomState, listenerId: string): ListenerRe
       powerW: s.powerW,
       distanceM,
       formulaDistanceM: Math.max(distanceM, MIN_DISTANCE_M),
+      offAxisAngleDeg: level?.offAxisAngleDeg ?? 0,
+      offAxisDb: level?.offAxisDb ?? 0,
+      directDb,
+      reverbDb: level?.reverbDb ?? null,
       splDb,
       delayMs,
       delayUnset: unset.has(s.id),
-      arrivalMs: splDb === null ? null : arrivalTimeMs(delayMs, distanceM, state.temperatureC),
+      arrivalMs: directDb === null ? null : arrivalTimeMs(delayMs, distanceM, state.temperatureC),
       status: !model ? 'model-missing' : s.powerW > 0 ? 'ok' : 'no-output',
     }
   })
 
+  // Arrivals use the direct sound: the reverberant field has no single arrival time.
   const arrivals: Arrival[] = rows.flatMap((r) =>
-    r.splDb === null || r.arrivalMs === null
+    r.directDb === null || r.arrivalMs === null
       ? []
-      : [{ id: r.speakerId, role: r.role, levelDb: r.splDb, arrivalMs: r.arrivalMs }],
+      : [{ id: r.speakerId, role: r.role, levelDb: r.directDb, arrivalMs: r.arrivalMs }],
   )
   const checks = hearingChecks(arrivals)
 

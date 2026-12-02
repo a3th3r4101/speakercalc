@@ -56,6 +56,7 @@ describe('adding speakers', () => {
         modelId: 'example-12-two-way',
         powerW: 300,
         heightM: 2.5,
+        aimDeg: 0,
         role: 'main',
         delayListenerId: null,
       },
@@ -312,5 +313,40 @@ describe('roles, temperature and offset', () => {
       { type: 'removeListener', id: 'listener-1' },
     )
     expect(s.speakers[0].delayListenerId).toBeNull()
+  })
+})
+
+describe('aim, ceiling, absorption and reverb', () => {
+  it('starts with a 5 m ceiling, 0.2 absorption and reverb on', () => {
+    expect(initialRoomState).toMatchObject({ ceilingM: 5, absorption: 0.2, reverbOn: true })
+  })
+
+  it('keeps aim between 0 and 360 degrees', () => {
+    const s = run({ type: 'addSpeaker' }, { type: 'setSpeakerAim', id: 'speaker-1', aimDeg: -90 })
+    expect(s.speakers[0].aimDeg).toBe(270)
+    expect(roomReducer(s, { type: 'setSpeakerAim', id: 'speaker-1', aimDeg: 450 }).speakers[0].aimDeg).toBe(90)
+  })
+
+  it('aims a speaker at a listener', () => {
+    const s = run(
+      { type: 'addSpeaker' },
+      { type: 'moveSpeaker', id: 'speaker-1', xM: 2, yM: 2 },
+      { type: 'addListener' },
+      { type: 'moveListener', id: 'listener-1', xM: 2, yM: 10 },
+      { type: 'setSpeakerAim', id: 'speaker-1', aimDeg: 200 },
+      { type: 'aimAtListener', id: 'speaker-1', listenerId: 'listener-1' },
+    )
+    expect(s.speakers[0].aimDeg).toBe(0)
+  })
+
+  it('ignores a silly ceiling or absorption', () => {
+    expect(run({ type: 'setCeiling', ceilingM: 0 }).ceilingM).toBe(5)
+    expect(run({ type: 'setAbsorption', absorption: 1 }).absorption).toBe(0.2)
+    expect(run({ type: 'setAbsorption', absorption: 0 }).absorption).toBe(0.2)
+    expect(run({ type: 'setAbsorption', absorption: 0.5 }).absorption).toBe(0.5)
+  })
+
+  it('switches reverb off and on', () => {
+    expect(run({ type: 'setReverb', on: false }).reverbOn).toBe(false)
   })
 })
