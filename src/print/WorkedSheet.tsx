@@ -2,7 +2,10 @@ import { distanceWorking, reverbWorking, speedWorking, splWorking } from '../aco
 import { modelName } from '../speakers/library'
 import {
   delayRows,
+  isOverRated,
+  linkGroups,
   listenerReport,
+  speakerEffectivePowerW,
   reverbSummary,
   type DelayRow,
   type ListenerReport,
@@ -10,7 +13,7 @@ import {
 } from '../state/report'
 import { findModel, type Listener, type PlacedSpeaker, type RoomState } from '../state/room'
 import { RoomView } from '../components/RoomView'
-import { displayName, formatDb, formatM, formatMs, formatW } from '../components/format'
+import { displayName, formatDb, formatM, formatMs, formatTrim as trimText, formatW } from '../components/format'
 
 /**
  * The printable worked sheet: what the app worked out, and how, so someone
@@ -75,7 +78,10 @@ function ListenerWorking({ report, state }: { report: ListenerReport; state: Roo
       <ol className="sheet-steps">
         {rows.map((r) => {
           const speaker = state.speakers.find((s) => s.id === r.speakerId)!
-          const header = `${displayName(r.name)} (${r.role}, ${r.model ? r.model.model : 'model missing'}, ${formatW(r.powerW)})`
+          const trimmed = r.trimDb !== 0
+          const header = `${displayName(r.name)} (${r.role}, ${r.model ? r.model.model : 'model missing'}, ${formatW(r.powerW)}${
+            trimmed ? `, trim ${trimText(r.trimDb)}` : ''
+          }${r.linkGroup ? `, link ${r.linkGroup}` : ''})`
           if (r.status !== 'ok' || !r.model || r.splDb === null) {
             return (
               <li key={r.speakerId}>
@@ -93,8 +99,10 @@ function ListenerWorking({ report, state }: { report: ListenerReport; state: Roo
               <DistanceLine label="d" s={speaker} l={listener} />
               <CoverageLine row={r} aimDeg={speaker.aimDeg} coverageDeg={r.model.coverageHorizontalDeg} />
               <div className="work-line">
-                Direct = {w.sensitivityDb} + 10·log({w.powerW}) − 20·log({f2(w.formulaDistanceM)}) + ({f2(r.offAxisDb)}) ={' '}
-                {w.sensitivityDb} + {f2(w.powerTermDb)} − {f2(w.distanceTermDb)} + ({f2(r.offAxisDb)}) ={' '}
+                Direct = {w.sensitivityDb} + 10·log({w.powerW}) − 20·log({f2(w.formulaDistanceM)}) + ({f2(r.offAxisDb)})
+                {trimmed && ` + trim (${f1(r.trimDb)})`} ={' '}
+                {w.sensitivityDb} + {f2(w.powerTermDb)} − {f2(w.distanceTermDb)} + ({f2(r.offAxisDb)})
+                {trimmed && ` + (${f1(r.trimDb)})`} ={' '}
                 <strong>{formatDb(r.directDb!)}</strong>
                 {w.formulaDistanceM !== r.distanceM && ' (under 1 m counts as 1 m)'}
               </div>
@@ -248,6 +256,8 @@ export function WorkedSheet({ state }: Props) {
                 <th>Model</th>
                 <th className="num">Sensitivity</th>
                 <th className="num">Power (rated)</th>
+                <th className="num">Trim</th>
+                <th>Link</th>
                 <th className="num">x, y, height</th>
                 <th className="num">Aim</th>
                 <th className="num">Delay</th>
@@ -266,8 +276,13 @@ export function WorkedSheet({ state }: Props) {
                     <td className="num">
                       {formatW(s.powerW)}
                       {m ? ` (${formatW(m.powerContinuousW)})` : ''}
-                      {m && s.powerW > m.powerContinuousW ? ' over rating' : ''}
+                      {isOverRated(s, m) ? ' over rating' : ''}
                     </td>
+                    <td className="num">
+                      {trimText(s.trimDb)}
+                      {s.trimDb !== 0 && s.powerW > 0 ? ` (= ${formatW(speakerEffectivePowerW(s))})` : ''}
+                    </td>
+                    <td>{s.linkGroup ?? '–'}</td>
                     <td className="num">
                       {f2(s.xM)}, {f2(s.yM)}, {f2(s.heightM)} m
                     </td>
@@ -283,6 +298,12 @@ export function WorkedSheet({ state }: Props) {
             </tbody>
           </table>
         )}
+        {linkGroups(state).map((g) => (
+          <p key={g.group} className="sheet-note">
+            Link group {g.group}: {g.members.map((s) => `${displayName(s.name)} (${s.role}, ${trimText(s.trimDb)})`).join(', ')}.
+            Their trims move together.
+          </p>
+        ))}
       </section>
 
       {state.reverbOn && state.speakers.length > 0 && (
@@ -302,7 +323,14 @@ export function WorkedSheet({ state }: Props) {
                   </li>
                 )
               }
-              const w = reverbWorking(m.sensitivityDb, s.powerW, m.coverageHorizontalDeg, m.coverageVerticalDeg, reverb.roomConstantM2)
+              const w = reverbWorking(
+                m.sensitivityDb,
+                s.powerW,
+                m.coverageHorizontalDeg,
+                m.coverageVerticalDeg,
+                reverb.roomConstantM2,
+                s.trimDb,
+              )
               return (
                 <li key={s.id}>
                   <strong>{displayName(s.name)}</strong> ({m.model}, {formatW(s.powerW)}, {m.coverageHorizontalDeg}° ×{' '}
@@ -313,7 +341,8 @@ export function WorkedSheet({ state }: Props) {
                   </div>
                   <div className="work-line">
                     Lw = {m.sensitivityDb} + {f2(w.powerTermDb)} + 11 − {f2(w.qTermDb)} = {f2(w.powerLevelDb)} dB; Lrev ={' '}
-                    {f2(w.powerLevelDb)} + ({f2(w.roomTermDb)}) = <strong>{formatDb(w.reverbDb)}</strong>
+                    {f2(w.powerLevelDb)} + ({f2(w.roomTermDb)}){w.trimDb !== 0 && ` + trim (${f1(w.trimDb)})`} ={' '}
+                    <strong>{formatDb(w.reverbDb)}</strong>
                   </div>
                 </li>
               )
@@ -403,6 +432,11 @@ export function WorkedSheet({ state }: Props) {
           <li>
             Levels come from the speaker&apos;s sensitivity (1 W / 1 m) and the power set here; they do not limit at
             the speaker&apos;s maximum SPL.
+          </li>
+          <li>
+            A speaker&apos;s trim is added to its direct and reverberant level. A trim of t dB is the same as
+            driving it with power × 10^(t ÷ 10), and that trimmed power is what is checked against the rating.
+            Linked speakers (groups A to F) have their trims moved by the same number of dB.
           </li>
           <li>
             Warnings: above 85 dB; echo risk when a sound within 10 dB of the loudest arrives more than 30 ms after

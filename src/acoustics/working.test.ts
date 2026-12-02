@@ -3,6 +3,7 @@ import data from './hand-calculations.json'
 import { speedOfSoundMps, splAtDistanceDb } from './acoustics'
 import { expected as expectedValue, handCase as sharedCase, tolerance } from './handCases'
 import { roomConstantM2 } from './reverb'
+import { sourceReverbDb } from './levels'
 import { distanceWorking, reverbWorking, speedWorking, splWorking } from './working'
 
 function handCase(id: string) {
@@ -58,5 +59,23 @@ describe('reverb working', () => {
     expect(180 / w.asinDeg).toBeCloseTo(w.q, 9)
     expect(i.sensitivityDb + w.powerTermDb + 11 - w.qTermDb).toBeCloseTo(w.powerLevelDb, 9)
     expect(w.powerLevelDb + w.roomTermDb).toBeCloseTo(w.reverbDb, 9)
+  })
+})
+
+describe('reverb working with a trim', () => {
+  it('ends on the same reverberant level as the level sums', () => {
+    const source = {
+      id: 's',
+      sensitivityDb: 97,
+      powerW: 300,
+      position: { x: 0, y: 0, z: 2.5 },
+      coverageHorizontalDeg: 90,
+      coverageVerticalDeg: 60,
+      trimDb: -4.5,
+    }
+    const w = reverbWorking(97, 300, 90, 60, 450, -4.5)
+    expect(w.trimDb).toBe(-4.5)
+    expect(w.reverbDb).toBeCloseTo(sourceReverbDb(source, 450)!, 9)
+    expect(w.reverbDb - reverbWorking(97, 300, 90, 60, 450).reverbDb).toBeCloseTo(-4.5, 9)
   })
 })

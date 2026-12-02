@@ -1,19 +1,26 @@
-import { Crosshair, TriangleAlert, Trash2 } from 'lucide-react'
+import { Crosshair, Link2, TriangleAlert, Trash2 } from 'lucide-react'
 import { modelName } from '../speakers/library'
 import {
+  LINK_GROUPS,
   MAX_POWER_W,
+  MAX_TRIM_DB,
   MIN_POWER_W,
+  MIN_TRIM_DB,
   findModel,
+  groupMembers,
+  isLinkGroup,
   isValidPowerW,
+  isValidTrimDb,
   type PlacedSpeaker,
   type RoomAction,
   type RoomState,
   type SpeakerRole,
 } from '../state/room'
-import { delayRows } from '../state/report'
+import { delayRows, isOverRated, speakerEffectivePowerW } from '../state/report'
 import { NumberField } from './NumberField'
 import { heightError } from './validation'
-import { displayName, formatMs, formatW } from './format'
+import { displayName, formatMs, formatTrim, formatW } from './format'
+import { TrimButtons } from './TrimButtons'
 
 interface Props {
   state: RoomState
@@ -23,6 +30,10 @@ interface Props {
 
 function powerError(n: number): string | null {
   return isValidPowerW(n) ? null : `Use ${MIN_POWER_W} to ${MAX_POWER_W} W`
+}
+
+function trimError(n: number): string | null {
+  return isValidTrimDb(n) ? null : `Use ${MIN_TRIM_DB} to +${MAX_TRIM_DB} dB`
 }
 
 export function SelectedSpeaker({ state, speaker, dispatch }: Props) {
@@ -39,7 +50,9 @@ export function SelectedSpeaker({ state, speaker, dispatch }: Props) {
   }
   const { id } = speaker
   const model = findModel(state, speaker.modelId)
-  const overRated = model !== undefined && speaker.powerW > model.powerContinuousW
+  const overRated = isOverRated(speaker, model)
+  const effectiveW = speakerEffectivePowerW(speaker)
+  const linked = speaker.linkGroup ? groupMembers(state, speaker.linkGroup).filter((s) => s.id !== id) : []
   const activeListener = state.listeners.find((l) => l.id === state.activeListenerId)
   const delay = speaker.role === 'delay' ? delayRows(state).find((r) => r.speakerId === id) : undefined
 
@@ -97,13 +110,60 @@ export function SelectedSpeaker({ state, speaker, dispatch }: Props) {
         validate={powerError}
         onCommit={(powerW) => dispatch({ type: 'setSpeakerPower', id, powerW })}
       />
-      {overRated && (
-        <p className="warning" role="alert">
-          <TriangleAlert size={16} aria-hidden="true" /> {formatW(speaker.powerW)} is over this
-          model’s rated {formatW(model.powerContinuousW)} continuous.
+      {speaker.powerW === 0 && <p className="hint">0 W means this speaker has no output.</p>}
+
+      <NumberField
+        label="Level trim (dB)"
+        value={speaker.trimDb}
+        min={MIN_TRIM_DB}
+        max={MAX_TRIM_DB}
+        step={0.5}
+        validate={trimError}
+        onCommit={(trimDb) => dispatch({ type: 'setTrim', id, trimDb })}
+      />
+      <TrimButtons
+        label={displayName(speaker.name)}
+        onAdjust={(deltaDb) => dispatch({ type: 'adjustTrim', id, deltaDb })}
+      />
+      {speaker.trimDb !== 0 && speaker.powerW > 0 && (
+        <p className="hint">
+          Trim {formatTrim(speaker.trimDb)} is the same as driving it with {formatW(effectiveW)}.
         </p>
       )}
-      {speaker.powerW === 0 && <p className="hint">0 W means this speaker has no output.</p>}
+      {overRated && (
+        <p className="warning" role="alert">
+          <TriangleAlert size={16} aria-hidden="true" /> {formatW(effectiveW)}
+          {speaker.trimDb !== 0 ? ' (with the trim)' : ''} is over this model’s rated{' '}
+          {formatW(model!.powerContinuousW)} continuous.
+        </p>
+      )}
+
+      <div className="field">
+        <label htmlFor="speaker-link">
+          <Link2 size={14} aria-hidden="true" /> Link group
+        </label>
+        <select
+          id="speaker-link"
+          value={speaker.linkGroup ?? ''}
+          onChange={(e) =>
+            dispatch({ type: 'setLinkGroup', id, group: isLinkGroup(e.target.value) ? e.target.value : null })
+          }
+        >
+          <option value="">Not linked</option>
+          {LINK_GROUPS.map((g) => (
+            <option key={g} value={g}>
+              Group {g}
+            </option>
+          ))}
+        </select>
+      </div>
+      {speaker.linkGroup && (
+        <p className="hint">
+          {linked.length === 0
+            ? `Nothing else is in group ${speaker.linkGroup} yet. Put other speakers, main or delay, in it to move them together.`
+            : `Trim changes also move ${linked.map((s) => displayName(s.name)).join(', ')} by the same dB.`}
+        </p>
+      )}
 
       <div className="field">
         <label htmlFor="speaker-role">Role</label>

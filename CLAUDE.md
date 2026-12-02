@@ -133,6 +133,13 @@ Use these formulas and no others. `log` means log10.
    and the with-headroom figure. Warn when P exceeds the model's
    `powerContinuousW`.
 9. **"Twice as loud" = +10 dB** (10× power).
+   **Level trim**: each placed speaker has `trimDb` (default 0, −40 to
+   +20 dB, kept to 0.1 dB), added to its direct and reverberant level. A
+   trim of t dB equals power × 10^(t/10); the over-rating warning uses
+   that trimmed power. **Link groups** A–F: any speakers, main or delay,
+   can share a group, and changing one member's trim (or the group's
+   −3/−1/+1/+3 buttons) moves every member by the same dB. If a member
+   would pass a limit, the whole group stops at it together.
 10. **Edge cases**: a distance under 1 m is treated as 1 m. A power of 0 W
     or less means "no output": that speaker is left out of sums and shown as
     "no output". Functions never return `NaN` or `Infinity`.
@@ -164,8 +171,9 @@ Use these formulas and no others. `log` means log10.
   `impedanceOhms`, `coverageHorizontalDeg`, `coverageVerticalDeg`. Keep the
   format in `data/speakers.example.json`.
 - **Placed speaker** (in the room): its own `id`, `modelId`, `xM`, `yM`,
-  `heightM` (default 2.5 m), `aimDeg`, `powerW`, and `role` (`"main"` or
-  `"delay"`, set by the user). `aimDeg` and `role` arrive with coverage and
+  `heightM` (default 2.5 m), `aimDeg`, `powerW`, `role` (`"main"` or
+  `"delay"`, set by the user), `trimDb` and `linkGroup` (`"A"`–`"F"` or
+  null). `aimDeg` and `role` arrive with coverage and
   delays.
 - **Listener**: `id`, `name` (Listener A, B, ...), `xM`, `yM`, `earHeightM`
   (default 1.7 m). Speaker and ear heights must be 0–30 m.

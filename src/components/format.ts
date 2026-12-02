@@ -23,3 +23,9 @@ export function formatDb(n: number): string {
 export function formatMs(n: number): string {
   return `${n.toFixed(1)} ms`
 }
+
+/** A level trim with its sign, to 1 decimal place: "+3.0 dB", "−4.5 dB", "0.0 dB". */
+export function formatTrim(n: number): string {
+  const sign = n > 0 ? '+' : n < 0 ? '−' : ''
+  return `${sign}${Math.abs(n).toFixed(1)} dB`
+}

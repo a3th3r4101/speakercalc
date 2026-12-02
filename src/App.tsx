@@ -1,6 +1,7 @@
 import { useReducer, useState } from 'react'
 import { Layers, Plus, Printer, Ruler, Speaker, UserPlus } from 'lucide-react'
 import { LibraryPanel } from './components/LibraryPanel'
+import { LinkGroupsPanel } from './components/LinkGroupsPanel'
 import { NumberField } from './components/NumberField'
 import { DelayPanel } from './components/DelayPanel'
 import { PrecedenceDemo } from './components/PrecedenceDemo'
@@ -54,6 +55,7 @@ function App() {
           ) : (
             <SelectedSpeaker state={state} speaker={selected} dispatch={dispatch} />
           )}
+          <LinkGroupsPanel state={state} dispatch={dispatch} />
         </aside>
 
         <section className="panel room-panel">

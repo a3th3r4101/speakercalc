@@ -6,10 +6,20 @@ import { MIN_DISTANCE_M, combineLevelsDb, speedOfSoundMps } from '../acoustics/a
 import { arrivalTimeMs, delayForSpeaker, hearingChecks, type Arrival, type DelayResult } from '../acoustics/delays'
 import { distance3d, type Point3 } from '../acoustics/geometry'
 import { levelGrid, type LevelGrid } from '../acoustics/heatmap'
-import { HEARING_WARNING_DB, listenerLevels, type LevelOptions, type SoundSource } from '../acoustics/levels'
+import { HEARING_WARNING_DB, effectivePowerW, listenerLevels, type LevelOptions, type SoundSource } from '../acoustics/levels'
 import { roomConstantM2, roomSurfaceM2, roomVolumeM3, rt60S, type RoomBox } from '../acoustics/reverb'
 import type { SpeakerModel } from '../speakers/library'
-import { DEFAULT_EAR_HEIGHT_M, findModel, type Listener, type PlacedSpeaker, type RoomState, type SpeakerRole } from './room'
+import {
+  DEFAULT_EAR_HEIGHT_M,
+  LINK_GROUPS,
+  findModel,
+  groupMembers,
+  type LinkGroup,
+  type Listener,
+  type PlacedSpeaker,
+  type RoomState,
+  type SpeakerRole,
+} from './room'
 
 function speakerPoint(s: PlacedSpeaker): Point3 {
   return { x: s.xM, y: s.yM, z: s.heightM }
@@ -87,6 +97,28 @@ export function unsetDelayIds(state: RoomState): Set<string> {
   return new Set(delayRows(state).filter((r) => r.result === null).map((r) => r.speakerId))
 }
 
+// ---------------------------------------------------------------- power and trim
+
+/** The power a speaker is really driven with: its amplifier power with the trim applied. */
+export function speakerEffectivePowerW(s: Pick<PlacedSpeaker, 'powerW' | 'trimDb'>): number {
+  return effectivePowerW(s.powerW, s.trimDb)
+}
+
+/** True when the trimmed power is above the model's continuous rating. */
+export function isOverRated(s: Pick<PlacedSpeaker, 'powerW' | 'trimDb'>, model: SpeakerModel | undefined): boolean {
+  return model !== undefined && s.powerW > 0 && speakerEffectivePowerW(s) > model.powerContinuousW
+}
+
+export interface LinkGroupSummary {
+  group: LinkGroup
+  members: PlacedSpeaker[]
+}
+
+/** The link groups that have at least one speaker in them, A to F. */
+export function linkGroups(state: Pick<RoomState, 'speakers'>): LinkGroupSummary[] {
+  return LINK_GROUPS.map((group) => ({ group, members: groupMembers(state, group) })).filter((g) => g.members.length > 0)
+}
+
 // ---------------------------------------------------------------- levels
 
 /** Every placed speaker that can be calculated. Speakers whose model is missing are left out. */
@@ -103,6 +135,7 @@ export function soundSources(state: RoomState): SoundSource[] {
         aimDeg: s.aimDeg,
         coverageHorizontalDeg: model.coverageHorizontalDeg,
         coverageVerticalDeg: model.coverageVerticalDeg,
+        trimDb: s.trimDb,
       })
     }
   }
@@ -148,6 +181,11 @@ export interface SpeakerRow {
   role: SpeakerRole
   model: SpeakerModel | undefined
   powerW: number
+  /** Level trim, dB. */
+  trimDb: number
+  /** Power with the trim applied: powerW × 10^(trim/10). */
+  effectivePowerW: number
+  linkGroup: LinkGroup | null
   distanceM: number
   /** Distance used in the formula: under 1 m counts as 1 m. (Rule 10) */
   formulaDistanceM: number
@@ -209,6 +247,9 @@ export function listenerReport(state: RoomState, listenerId: string): ListenerRe
       role: s.role,
       model,
       powerW: s.powerW,
+      trimDb: s.trimDb,
+      effectivePowerW: speakerEffectivePowerW(s),
+      linkGroup: s.linkGroup,
       distanceM,
       formulaDistanceM: Math.max(distanceM, MIN_DISTANCE_M),
       offAxisAngleDeg: level?.offAxisAngleDeg ?? 0,

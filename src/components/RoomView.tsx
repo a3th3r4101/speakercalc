@@ -1,9 +1,9 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { BAND_COUNT, bandEdges, bandIndex } from '../acoustics/heatmap'
 import { directionFromBearing, fitScale, gridStepM, roomToSvg, svgToRoom, type Point } from '../acoustics/geometry'
-import { appliedDelaysMs, levelAt, listenerReport, loudnessMap, unsetDelayIds } from '../state/report'
+import { appliedDelaysMs, isOverRated, levelAt, listenerReport, loudnessMap, unsetDelayIds } from '../state/report'
 import { findModel, type RoomAction, type RoomState } from '../state/room'
-import { displayName, formatDb, formatM, formatMs, formatW } from './format'
+import { displayName, formatDb, formatM, formatMs, formatTrim, formatW } from './format'
 
 /** The drawing is laid out in this box; CSS then scales it to fit the screen. */
 const BOX_W = 800
@@ -262,12 +262,13 @@ export function RoomView({ state, dispatch, showMap = false }: Props) {
         // Delay speakers are drawn as diamonds, so they differ from mains in black and white too.
         const diamond = s.role === 'delay' ? `rotate(45 ${p.x} ${p.y})` : undefined
         const model = findModel(state, s.modelId)
-        const overRated = model !== undefined && s.powerW > model.powerContinuousW
+        const overRated = isOverRated(s, model)
         const delayText =
           s.role !== 'delay' ? undefined : unset.has(s.id) ? 'delay not set' : `delay ${formatMs(delays.get(s.id) ?? 0)}`
         const detail = [
           model ? model.model : 'model missing',
           s.powerW === 0 ? 'no output' : formatW(s.powerW),
+          ...(s.trimDb !== 0 ? [`trim ${formatTrim(s.trimDb)}`] : []),
           ...(overRated ? ['over rating'] : []),
           ...(delayText !== undefined ? [delayText] : []),
         ].join(', ')
@@ -327,6 +328,7 @@ export function RoomView({ state, dispatch, showMap = false }: Props) {
             />
             <text className="speaker-label" x={p.x} y={p.y - SPEAKER_PX / 2 - 22} textAnchor="middle">
               {displayName(s.name)}
+              {s.linkGroup ? ` · link ${s.linkGroup}` : ''}
             </text>
             <text
               className={`speaker-detail${overRated || !model ? ' is-warning' : ''}`}

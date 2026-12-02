@@ -2,7 +2,7 @@ import { TriangleAlert, User } from 'lucide-react'
 import { HEARING_WARNING_DB } from '../acoustics/levels'
 import { listenerReport, type SpeakerRow } from '../state/report'
 import type { RoomState } from '../state/room'
-import { displayName, formatDb, formatM, formatMs, formatW } from './format'
+import { displayName, formatDb, formatM, formatMs, formatTrim, formatW } from './format'
 
 interface Props {
   state: RoomState
@@ -17,7 +17,8 @@ function working(r: SpeakerRow): string {
     Math.abs(r.offAxisDb) < 0.005
       ? ''
       : ` − ${Math.abs(r.offAxisDb).toFixed(2)} (${r.offAxisAngleDeg.toFixed(1)}° off aim)`
-  return `Direct: ${r.model!.sensitivityDb} + 10·log(${r.powerW}) − 20·log(${r.formulaDistanceM.toFixed(2)})${offAxis} = ${formatDb(r.directDb!)}${clamp}`
+  const trim = r.trimDb === 0 ? '' : ` ${r.trimDb > 0 ? '+' : '−'} ${Math.abs(r.trimDb).toFixed(1)} (trim)`
+  return `Direct: ${r.model!.sensitivityDb} + 10·log(${r.powerW}) − 20·log(${r.formulaDistanceM.toFixed(2)})${offAxis}${trim} = ${formatDb(r.directDb!)}${clamp}`
 }
 
 export function ResultsPanel({ state }: Props) {
@@ -99,6 +100,8 @@ export function ResultsPanel({ state }: Props) {
                   <strong>{displayName(r.name)}</strong>
                   <span className="row-detail">
                     {r.model ? `${r.model.model}, ${formatW(r.powerW)}` : 'model missing'}
+                    {r.trimDb !== 0 && `, trim ${formatTrim(r.trimDb)}`}
+                    {r.linkGroup && `, link ${r.linkGroup}`}
                   </span>
                   <span className="row-working">{working(r)}</span>
                   {r.reverbDb !== null && r.directDb !== null && (

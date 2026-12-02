@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { combineLevelsDb, splAtDistanceDb } from '../acoustics/acoustics'
 import { delayForSpeaker } from '../acoustics/delays'
 import { expected, handCase, tolerance } from '../acoustics/handCases'
-import { delayRows, levelAt, listenerReport, loudnessMap, reverbSummary } from './report'
-import { initialRoomState, roomReducer, type RoomAction, type RoomState } from './room'
+import { delayRows, isOverRated, levelAt, linkGroups, listenerReport, loudnessMap, reverbSummary } from './report'
+import { findModel, initialRoomState, roomReducer, type RoomAction, type RoomState } from './room'
 
 function run(...actions: RoomAction[]): RoomState {
   return actions.reduce(roomReducer, initialRoomState)
@@ -260,5 +260,41 @@ describe('direct and reverb totals', () => {
     const off = listenerReport(exerciseFourRoom({ type: 'setReverb', on: false }), 'listener-1')!
     expect(off.reverbTotalDb).toBeNull()
     expect(off.directTotalDb).toBeCloseTo(off.totalDb!, 9)
+  })
+})
+
+describe('level trim in the report', () => {
+  const setup = (...more: RoomAction[]) =>
+    run(
+      { type: 'addSpeaker' },
+      { type: 'addListener' },
+      { type: 'aimAtListener', id: 'speaker-1', listenerId: 'listener-1' },
+      { type: 'setReverb', on: false },
+      ...more,
+    )
+
+  it('raises the listener level by the trim', () => {
+    const before = listenerReport(setup(), 'listener-1')!.totalDb!
+    const after = listenerReport(setup({ type: 'setTrim', id: 'speaker-1', trimDb: -6 }), 'listener-1')!.totalDb!
+    expect(after - before).toBeCloseTo(-6, 9)
+  })
+
+  it('flags over rating on the trimmed power, not the amplifier setting', () => {
+    const s = setup({ type: 'setTrim', id: 'speaker-1', trimDb: 1 })
+    const sp = s.speakers[0]
+    const model = findModel(s, sp.modelId)!
+    expect(sp.powerW).toBe(model.powerContinuousW)
+    expect(isOverRated(sp, model)).toBe(true)
+    expect(isOverRated({ ...sp, trimDb: 0 }, model)).toBe(false)
+    expect(isOverRated({ ...sp, powerW: model.powerContinuousW * 2, trimDb: -6 }, model)).toBe(false)
+  })
+
+  it('lists only the link groups in use', () => {
+    const s = setup(
+      { type: 'addSpeaker' },
+      { type: 'setLinkGroup', id: 'speaker-1', group: 'B' },
+      { type: 'setLinkGroup', id: 'speaker-2', group: 'B' },
+    )
+    expect(linkGroups(s).map((g) => [g.group, g.members.length])).toEqual([['B', 2]])
   })
 })

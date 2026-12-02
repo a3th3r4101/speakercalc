@@ -72,6 +72,9 @@ export interface ReverbWorking {
   powerLevelDb: number
   /** 10·log10(4 / R) */
   roomTermDb: number
+  /** The speaker's level trim, dB (0 when not trimmed). */
+  trimDb: number
+  /** Lw + 10·log10(4 / R) + trim */
   reverbDb: number
 }
 
@@ -82,6 +85,7 @@ export function reverbWorking(
   coverageHorizontalDeg: number,
   coverageVerticalDeg: number,
   roomConstant: number,
+  trimDb = 0,
 ): ReverbWorking {
   const horizontalDeg = Math.min(coverageHorizontalDeg, 180)
   const verticalDeg = Math.min(coverageVerticalDeg, 180)
@@ -98,6 +102,7 @@ export function reverbWorking(
     qTermDb: 10 * Math.log10(q),
     powerLevelDb: lw,
     roomTermDb: 10 * Math.log10(4 / roomConstant),
-    reverbDb: reverbLevelDb(lw, roomConstant),
+    trimDb,
+    reverbDb: reverbLevelDb(lw, roomConstant) + trimDb,
   }
 }
