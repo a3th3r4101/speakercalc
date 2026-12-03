@@ -60,6 +60,15 @@ with a calculator.
 - The room drawing uses one scale (pixels per metre) for both axes, from
   `fitScale` in `geometry.ts`. Convert between metres and pixels only with
   `roomToSvg` / `svgToRoom`.
+- A **Plan / 3D** switch above the room. The 3D view
+  (`src/components/Room3dView.tsx`) is our own SVG, no 3D library: an
+  orthographic view (no perspective) from `fitView3d` / `roomToSvg3d` in
+  `geometry.ts`, turned by dragging or the arrow keys (tilt 5–90°). It
+  shows the room box, speakers on poles at their height, listeners at ear
+  height and the 3D sound paths with their distances. It only shows and
+  selects; moving is done in the plan or the fields. View state (mode and
+  angle) lives in `src/state/view.ts`. The loudness map and the printed
+  sheet stay on the plan.
 - Speaker data files: `data/`. Test data: `src/acoustics/hand-calculations.json`.
 
 ## Units and conventions

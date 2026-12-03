@@ -878,3 +878,69 @@ h2 {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+
+/* Plan / 3D switch and the 3D view */
+.view-switch {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.view-switch .button[aria-pressed='true'] {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--surface);
+}
+
+.room-3d {
+  cursor: grab;
+}
+
+.room-3d:active {
+  cursor: grabbing;
+}
+
+.room-3d:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.room-3d .speaker,
+.room-3d .listener {
+  cursor: pointer;
+}
+
+.wall-back {
+  fill: var(--grid);
+  fill-opacity: 0.35;
+  stroke: var(--wall);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.floor-edge {
+  stroke-linejoin: round;
+}
+
+.near-edge,
+.ceiling-edge {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.pole {
+  stroke: var(--wall);
+  stroke-width: 2;
+}
+
+.pole.is-listener {
+  stroke: var(--listener);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 3;
+}
+
+.pole-foot {
+  fill: var(--muted);
+}

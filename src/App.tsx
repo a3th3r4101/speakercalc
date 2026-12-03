@@ -1,11 +1,12 @@
 import { useReducer, useState } from 'react'
-import { Layers, Plus, Printer, Ruler, Speaker, UserPlus } from 'lucide-react'
+import { Box, Layers, Map as MapIcon, Plus, Printer, RotateCcw, Ruler, Speaker, UserPlus } from 'lucide-react'
 import { LibraryPanel } from './components/LibraryPanel'
 import { LinkGroupsPanel } from './components/LinkGroupsPanel'
 import { NumberField } from './components/NumberField'
 import { DelayPanel } from './components/DelayPanel'
 import { PrecedenceDemo } from './components/PrecedenceDemo'
 import { ResultsPanel } from './components/ResultsPanel'
+import { Room3dView } from './components/Room3dView'
 import { RoomView } from './components/RoomView'
 import { SelectedListener } from './components/SelectedListener'
 import { SelectedSpeaker } from './components/SelectedSpeaker'
@@ -13,6 +14,7 @@ import { absorptionError, ceilingError, offsetError, temperatureError } from './
 import { reverbSummary } from './state/report'
 import { WorkedSheet } from './print/WorkedSheet'
 import { MAX_ROOM_M, MIN_ROOM_M, initialRoomState, isValidRoomSideM, roomReducer } from './state/room'
+import { initialViewState, viewReducer } from './state/view'
 
 function roomSideError(n: number): string | null {
   return isValidRoomSideM(n) ? null : `Use ${MIN_ROOM_M} to ${MAX_ROOM_M} m`
@@ -21,6 +23,7 @@ function roomSideError(n: number): string | null {
 function App() {
   const [state, dispatch] = useReducer(roomReducer, initialRoomState)
   const [showMap, setShowMap] = useState(false)
+  const [view, viewDispatch] = useReducer(viewReducer, initialViewState)
   const selected = state.speakers.find((s) => s.id === state.selectedId)
   const selectedListener = state.listeners.find((l) => l.id === state.selectedId)
 
@@ -121,11 +124,48 @@ function App() {
               furnished room, 0.5 for a very dead one.
             </span>
           </div>
-          <RoomView state={state} dispatch={dispatch} showMap={showMap} />
-          <p className="hint">
-            Drag a speaker (square: main, diamond: delay) or listener (circle) to move it. With one selected, arrow keys
-            nudge it 0.1 m (Shift: 1 m) and Delete removes it.
-          </p>
+          <div className="view-switch" role="group" aria-label="Room view">
+            <button
+              type="button"
+              className="button"
+              aria-pressed={view.mode === 'plan'}
+              onClick={() => viewDispatch({ type: 'setMode', mode: 'plan' })}
+            >
+              <MapIcon size={16} aria-hidden="true" /> Plan
+            </button>
+            <button
+              type="button"
+              className="button"
+              aria-pressed={view.mode === '3d'}
+              onClick={() => viewDispatch({ type: 'setMode', mode: '3d' })}
+            >
+              <Box size={16} aria-hidden="true" /> 3D
+            </button>
+            {view.mode === '3d' && (
+              <button type="button" className="button" onClick={() => viewDispatch({ type: 'resetView' })}>
+                <RotateCcw size={16} aria-hidden="true" /> Reset view
+              </button>
+            )}
+          </div>
+          {view.mode === 'plan' ? (
+            <>
+              <RoomView state={state} dispatch={dispatch} showMap={showMap} />
+              <p className="hint">
+                Drag a speaker (square: main, diamond: delay) or listener (circle) to move it. With one selected, arrow
+                keys nudge it 0.1 m (Shift: 1 m) and Delete removes it.
+              </p>
+            </>
+          ) : (
+            <>
+              <Room3dView state={state} dispatch={dispatch} view={view} viewDispatch={viewDispatch} />
+              <p className="hint">
+                Drag the room, or use the arrow keys, to turn it (Shift turns further). Speakers stand on poles at their
+                height and listeners at ear height; the dashed lines are the 3D distances used in the sums. Click a
+                speaker or listener to select it. Move them in the plan or with the fields.
+                {showMap && ' The loudness map shows in the plan.'}
+              </p>
+            </>
+          )}
         </section>
 
         <div className="results-column">
