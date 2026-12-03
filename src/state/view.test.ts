@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_PITCH_DEG, DEFAULT_YAW_DEG, MAX_PITCH_DEG, MIN_PITCH_DEG } from '../acoustics/geometry'
-import { initialViewState, viewReducer, type ViewAction, type ViewState } from './view'
+import {
+  DEFAULT_PITCH_DEG,
+  DEFAULT_YAW_DEG,
+  MAX_PITCH_DEG,
+  MIN_PITCH_DEG,
+  boxCorners,
+  fitView3d,
+  roomToSvg3d,
+} from '../acoustics/geometry'
+import { dragTurn, initialViewState, keyTurn, viewReducer, type ViewAction, type ViewState } from './view'
 
 function run(...actions: ViewAction[]): ViewState {
   return actions.reduce(viewReducer, initialViewState)
@@ -41,3 +49,31 @@ describe('room view', () => {
 function normalised(deg: number): number {
   return ((deg % 360) + 360) % 360
 }
+
+describe('turning the 3D view by hand', () => {
+  const box = { widthM: 20, lengthM: 12, heightM: 5 }
+
+  /** The floor corner nearest you, on screen, after a turn from the default view. */
+  function nearestCorner(turn: { yawDeg: number; pitchDeg: number }) {
+    const s = viewReducer(initialViewState, { type: 'turn', ...turn })
+    // Keep the scale fixed so only the turn moves the corner.
+    const v = { ...fitView3d(box, s.yawDeg, s.pitchDeg, 800, 560, 48), pxPerM: 20, originPx: { x: 400, y: 280 } }
+    const floor = boxCorners(box).slice(0, 4).map((c) => roomToSvg3d(c, v))
+    return floor.reduce((a, b) => (b.depthM < a.depthM ? b : a))
+  }
+
+  it('moves the near side of the room the way you drag', () => {
+    const still = nearestCorner({ yawDeg: 0, pitchDeg: 0 })
+    expect(nearestCorner(dragTurn(10, 0)).x).toBeGreaterThan(still.x)
+    expect(nearestCorner(dragTurn(-10, 0)).x).toBeLessThan(still.x)
+    expect(nearestCorner(dragTurn(0, 10)).y).toBeGreaterThan(still.y)
+  })
+
+  it('turns with the arrow keys like a drag, further with Shift, and ignores other keys', () => {
+    expect(keyTurn('ArrowRight', false)!.yawDeg).toBeGreaterThan(0)
+    expect(keyTurn('ArrowLeft', false)!.yawDeg).toBeLessThan(0)
+    expect(keyTurn('ArrowUp', false)!.pitchDeg).toBeGreaterThan(0)
+    expect(Math.abs(keyTurn('ArrowRight', true)!.yawDeg)).toBeGreaterThan(Math.abs(keyTurn('ArrowRight', false)!.yawDeg))
+    expect(keyTurn('a', false)).toBeNull()
+  })
+})

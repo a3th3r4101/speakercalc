@@ -12,7 +12,7 @@ import {
 } from '../acoustics/geometry'
 import { listenerReport } from '../state/report'
 import { findModel, type RoomAction, type RoomState } from '../state/room'
-import type { ViewAction, ViewState } from '../state/view'
+import { dragTurn, keyTurn, type ViewAction, type ViewState } from '../state/view'
 import { displayName, formatM } from './format'
 
 /** Same drawing box as the plan. */
@@ -21,10 +21,6 @@ const BOX_H = 560
 const PAD = 56
 const SPEAKER_PX = 16
 const LISTENER_R = 8
-/** Degrees the view turns per pixel dragged, and per arrow key press (Shift: more). */
-const DRAG_DEG_PER_PX = 0.4
-const KEY_STEP_DEG = 5
-const KEY_BIG_STEP_DEG = 15
 
 /** The four walls: corner numbers from boxCorners (0–3 floor, 4–7 ceiling) and the way each faces out. */
 const WALLS: { corners: [number, number, number, number]; outward: Point3 }[] = [
@@ -78,23 +74,16 @@ export function Room3dView({ state, dispatch, view, viewDispatch }: Props) {
     const dx = e.clientX - drag.current.x
     const dy = e.clientY - drag.current.y
     drag.current = { x: e.clientX, y: e.clientY }
-    viewDispatch({ type: 'turn', yawDeg: -dx * DRAG_DEG_PER_PX, pitchDeg: dy * DRAG_DEG_PER_PX })
+    viewDispatch({ type: 'turn', ...dragTurn(dx, dy) })
   }
   function endTurn() {
     drag.current = null
   }
   function handleKey(e: KeyboardEvent<SVGSVGElement>) {
-    const n = e.shiftKey ? KEY_BIG_STEP_DEG : KEY_STEP_DEG
-    const turns: Record<string, [number, number]> = {
-      ArrowLeft: [n, 0],
-      ArrowRight: [-n, 0],
-      ArrowUp: [0, n],
-      ArrowDown: [0, -n],
-    }
-    const t = turns[e.key]
+    const t = keyTurn(e.key, e.shiftKey)
     if (!t) return
     e.preventDefault()
-    viewDispatch({ type: 'turn', yawDeg: t[0], pitchDeg: t[1] })
+    viewDispatch({ type: 'turn', ...t })
   }
   function selectOnPress(e: PointerEvent, id: string) {
     e.stopPropagation()
