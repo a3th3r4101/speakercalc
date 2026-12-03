@@ -12,6 +12,8 @@ import type { SpeakerModel } from '../speakers/library'
 import {
   DEFAULT_EAR_HEIGHT_M,
   LINK_GROUPS,
+  MAX_TRIM_DB,
+  MIN_TRIM_DB,
   findModel,
   groupMembers,
   type LinkGroup,
@@ -112,6 +114,18 @@ export function isOverRated(s: Pick<PlacedSpeaker, 'powerW' | 'trimDb'>, model: 
 export interface LinkGroupSummary {
   group: LinkGroup
   members: PlacedSpeaker[]
+}
+
+/**
+ * The speaker in a set that stops the set going further up (or down): one
+ * already at MAX_TRIM_DB (or MIN_TRIM_DB). Linked speakers move together,
+ * so one at a limit holds the whole group there.
+ */
+export function trimLimit(members: readonly PlacedSpeaker[]): { atMax?: PlacedSpeaker; atMin?: PlacedSpeaker } {
+  return {
+    atMax: members.find((s) => s.trimDb >= MAX_TRIM_DB),
+    atMin: members.find((s) => s.trimDb <= MIN_TRIM_DB),
+  }
 }
 
 /** The link groups that have at least one speaker in them, A to F. */

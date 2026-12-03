@@ -16,7 +16,7 @@ import {
   type RoomState,
   type SpeakerRole,
 } from '../state/room'
-import { delayRows, isOverRated, speakerEffectivePowerW } from '../state/report'
+import { delayRows, isOverRated, speakerEffectivePowerW, trimLimit } from '../state/report'
 import { NumberField } from './NumberField'
 import { heightError } from './validation'
 import { displayName, formatMs, formatTrim, formatW } from './format'
@@ -53,6 +53,7 @@ export function SelectedSpeaker({ state, speaker, dispatch }: Props) {
   const overRated = isOverRated(speaker, model)
   const effectiveW = speakerEffectivePowerW(speaker)
   const linked = speaker.linkGroup ? groupMembers(state, speaker.linkGroup).filter((s) => s.id !== id) : []
+  const limit = trimLimit([speaker, ...linked])
   const activeListener = state.listeners.find((l) => l.id === state.activeListenerId)
   const delay = speaker.role === 'delay' ? delayRows(state).find((r) => r.speakerId === id) : undefined
 
@@ -162,6 +163,14 @@ export function SelectedSpeaker({ state, speaker, dispatch }: Props) {
           {linked.length === 0
             ? `Nothing else is in group ${speaker.linkGroup} yet. Put other speakers, main or delay, in it to move them together.`
             : `Trim changes also move ${linked.map((s) => displayName(s.name)).join(', ')} by the same dB.`}
+        </p>
+      )}
+      {linked.length > 0 && (limit.atMax || limit.atMin) && (
+        <p className="hint">
+          {limit.atMax &&
+            `${displayName(limit.atMax.name)} is at the +${MAX_TRIM_DB} dB limit, so group ${speaker.linkGroup} cannot go higher. `}
+          {limit.atMin &&
+            `${displayName(limit.atMin.name)} is at the ${MIN_TRIM_DB} dB limit, so group ${speaker.linkGroup} cannot go lower.`}
         </p>
       )}
 

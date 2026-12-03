@@ -1,6 +1,6 @@
 import { Link2 } from 'lucide-react'
-import { linkGroups } from '../state/report'
-import type { RoomAction, RoomState } from '../state/room'
+import { linkGroups, trimLimit } from '../state/report'
+import { MAX_TRIM_DB, MIN_TRIM_DB, type RoomAction, type RoomState } from '../state/room'
 import { displayName, formatTrim } from './format'
 import { TrimButtons } from './TrimButtons'
 
@@ -46,6 +46,16 @@ export function LinkGroupsPanel({ state, dispatch }: Props) {
                   </li>
                 ))}
               </ul>
+              {trimLimit(members).atMax && (
+                <p className="hint">
+                  {displayName(trimLimit(members).atMax!.name)} is at +{MAX_TRIM_DB} dB: the group cannot go higher.
+                </p>
+              )}
+              {trimLimit(members).atMin && (
+                <p className="hint">
+                  {displayName(trimLimit(members).atMin!.name)} is at {MIN_TRIM_DB} dB: the group cannot go lower.
+                </p>
+              )}
               <TrimButtons
                 label={`group ${group}`}
                 onAdjust={(deltaDb) => dispatch({ type: 'adjustGroupTrim', group, deltaDb })}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { combineLevelsDb, splAtDistanceDb } from '../acoustics/acoustics'
 import { delayForSpeaker } from '../acoustics/delays'
 import { expected, handCase, tolerance } from '../acoustics/handCases'
-import { delayRows, isOverRated, levelAt, linkGroups, listenerReport, loudnessMap, reverbSummary } from './report'
+import { delayRows, isOverRated, levelAt, linkGroups, listenerReport, loudnessMap, reverbSummary, trimLimit } from './report'
 import { findModel, initialRoomState, roomReducer, type RoomAction, type RoomState } from './room'
 
 function run(...actions: RoomAction[]): RoomState {
@@ -296,5 +296,24 @@ describe('level trim in the report', () => {
       { type: 'setLinkGroup', id: 'speaker-2', group: 'B' },
     )
     expect(linkGroups(s).map((g) => [g.group, g.members.length])).toEqual([['B', 2]])
+  })
+})
+
+describe('trim limits for a link group', () => {
+  it('names the speaker holding the group at a limit', () => {
+    const s = run(
+      { type: 'addSpeaker' },
+      { type: 'addSpeaker' },
+      { type: 'setTrim', id: 'speaker-2', trimDb: -10 },
+      { type: 'setLinkGroup', id: 'speaker-1', group: 'A' },
+      { type: 'setLinkGroup', id: 'speaker-2', group: 'A' },
+      { type: 'adjustGroupTrim', group: 'A', deltaDb: 100 },
+    )
+    // Speaker 1 started 10 dB higher, so it reaches +20 first and holds speaker 2 at +10.
+    expect(s.speakers.map((sp) => sp.trimDb)).toEqual([20, 10])
+    const limit = trimLimit(linkGroups(s)[0].members)
+    expect(limit.atMax?.id).toBe('speaker-1')
+    expect(limit.atMin).toBeUndefined()
+    expect(trimLimit(run({ type: 'addSpeaker' }).speakers)).toEqual({ atMax: undefined, atMin: undefined })
   })
 })
