@@ -1,4 +1,4 @@
-import { useReducer, useState } from 'react'
+import { useMemo, useReducer, useState } from 'react'
 import { Box, Layers, Map as MapIcon, Plus, Printer, RotateCcw, Ruler, Speaker, UserPlus } from 'lucide-react'
 import { LibraryPanel } from './components/LibraryPanel'
 import { LinkGroupsPanel } from './components/LinkGroupsPanel'
@@ -33,6 +33,33 @@ function App() {
   const selected = state.speakers.find((s) => s.id === state.selectedId)
   const selectedListener = state.listeners.find((l) => l.id === state.selectedId)
 
+  // These only change with the room, so they are not redrawn on every frame of the sound travel animation.
+  const sidebar = useMemo(
+    () => (
+      <aside className="sidebar">
+        <LibraryPanel state={state} dispatch={dispatch} />
+        {selectedListener ? (
+          <SelectedListener listener={selectedListener} dispatch={dispatch} />
+        ) : (
+          <SelectedSpeaker state={state} speaker={selected} dispatch={dispatch} />
+        )}
+        <LinkGroupsPanel state={state} dispatch={dispatch} />
+      </aside>
+    ),
+    [state, selected, selectedListener],
+  )
+  const resultsColumn = useMemo(
+    () => (
+      <div className="results-column">
+        <ResultsPanel state={state} />
+        <DelayPanel state={state} />
+        <PrecedenceDemo offsetMs={state.offsetMs} />
+      </div>
+    ),
+    [state],
+  )
+  const workedSheet = useMemo(() => <WorkedSheet state={state} />, [state])
+
   return (
     <>
     <div className="app">
@@ -57,15 +84,7 @@ function App() {
       </header>
 
       <div className="layout">
-        <aside className="sidebar">
-          <LibraryPanel state={state} dispatch={dispatch} />
-          {selectedListener ? (
-            <SelectedListener listener={selectedListener} dispatch={dispatch} />
-          ) : (
-            <SelectedSpeaker state={state} speaker={selected} dispatch={dispatch} />
-          )}
-          <LinkGroupsPanel state={state} dispatch={dispatch} />
-        </aside>
+        {sidebar}
 
         <section className="panel room-panel">
           <div className="room-head">
@@ -182,14 +201,10 @@ function App() {
           />
         </section>
 
-        <div className="results-column">
-          <ResultsPanel state={state} />
-          <DelayPanel state={state} />
-          <PrecedenceDemo offsetMs={state.offsetMs} />
-        </div>
+        {resultsColumn}
       </div>
     </div>
-    <WorkedSheet state={state} />
+    {workedSheet}
     </>
   )
 }

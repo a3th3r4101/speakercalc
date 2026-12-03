@@ -74,12 +74,56 @@ export function frontOpacity(levelDb: number, referenceDb: number): number {
   return Math.min(1, Math.max(0.06, t))
 }
 
-/** Points along one ring segment, for drawing it as a short curve. */
-export function segmentPoints(centre: Point3, ringRM: number, planeHeightM: number, seg: RingSegment, steps = 3): Point3[] {
+/**
+ * Points along part of a ring, for drawing it as a curve: one point at
+ * least every 7.5°, unless `steps` is given.
+ */
+export function segmentPoints(
+  centre: Point3,
+  ringRM: number,
+  planeHeightM: number,
+  seg: Pick<RingSegment, 'fromDeg' | 'toDeg'>,
+  steps = Math.max(2, Math.ceil(Math.abs(seg.toDeg - seg.fromDeg) / 7.5)),
+): Point3[] {
   const pts: Point3[] = []
   for (let i = 0; i <= steps; i++) {
     const d = directionFromBearing(seg.fromDeg + ((seg.toDeg - seg.fromDeg) * i) / steps)
     pts.push({ x: centre.x + d.x * ringRM, y: centre.y + d.y * ringRM, z: planeHeightM })
   }
   return pts
+}
+
+export interface RingRun {
+  fromDeg: number
+  toDeg: number
+  /** How strongly to draw this run, rounded to 1/OPACITY_STEPS. */
+  opacity: number
+}
+
+/** Opacity is drawn in this many steps, so neighbouring segments can be joined. */
+export const OPACITY_STEPS = 20
+
+/**
+ * Joins neighbouring ring segments that draw at the same (rounded) strength
+ * into one run, so a ring needs a handful of lines instead of one per
+ * segment. A run may start below 0° when it wraps round past north.
+ */
+export function ringRuns(segments: readonly RingSegment[], referenceDb: number): RingRun[] {
+  const runs: RingRun[] = []
+  for (const seg of segments) {
+    const opacity = Math.round(frontOpacity(seg.levelDb, referenceDb) * OPACITY_STEPS) / OPACITY_STEPS
+    const last = runs[runs.length - 1]
+    if (last && last.opacity === opacity && Math.abs(last.toDeg - seg.fromDeg) < 1e-9) last.toDeg = seg.toDeg
+    else runs.push({ fromDeg: seg.fromDeg, toDeg: seg.toDeg, opacity })
+  }
+  // Join the last run onto the first when the ring is whole and they match across 0°.
+  if (runs.length > 1) {
+    const first = runs[0]
+    const last = runs[runs.length - 1]
+    if (first.opacity === last.opacity && Math.abs(last.toDeg - 360 - first.fromDeg) < 1e-9) {
+      first.fromDeg = last.fromDeg - 360
+      runs.pop()
+    }
+  }
+  return runs
 }

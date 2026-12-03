@@ -1,7 +1,7 @@
-import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { listenerBody, speakerFootprint } from '../acoustics/bodies'
 import { BAND_COUNT, bandEdges, bandIndex } from '../acoustics/heatmap'
-import { frontOpacity, segmentPoints } from '../acoustics/wavefront'
+import { ringRuns, segmentPoints } from '../acoustics/wavefront'
 import { directionFromBearing, fitScale, gridStepM, roomToSvg, svgToRoom, type Point } from '../acoustics/geometry'
 import {
   appliedDelaysMs,
@@ -68,7 +68,7 @@ export function RoomView({ state, dispatch, showMap = false, soundTimeMs = null 
   /** Pointer position minus item position at the start of a drag, in metres. */
   const drag = useRef<{ kind: Kind; id: string; offset: Point } | null>(null)
 
-  const scale = fitScale(room, BOX_W, BOX_H, PAD)
+  const scale = useMemo(() => fitScale(room, BOX_W, BOX_H, PAD), [room])
   const roomWpx = room.widthM * scale.pxPerM
   const roomLpx = room.lengthM * scale.pxPerM
   const viewW = roomWpx + 2 * PAD
@@ -77,46 +77,61 @@ export function RoomView({ state, dispatch, showMap = false, soundTimeMs = null 
   const report = state.activeListenerId ? listenerReport(state, state.activeListenerId) : null
   const delays = appliedDelaysMs(state)
   const [probe, setProbe] = useState<{ x: number; y: number; level: number | null } | null>(null)
-  const clipId = useId()
+  // useId can contain characters that are awkward inside url(#…), so keep letters and digits only.
+  const clipId = `room-clip-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const toPx = (p: { x: number; y: number }) => roomToSvg(p, scale)
-  const svgPoints = (ps: readonly { x: number; y: number }[]) => ps.map((p) => { const q = toPx(p); return `${q.x},${q.y}` }).join(' ')
+  const svgPoints = (ps: readonly { x: number; y: number }[]) =>
+    ps
+      .map((p) => {
+        const q = toPx(p)
+        return `${q.x},${q.y}`
+      })
+      .join(' ')
   const showSound = soundTimeMs !== null && soundTimeMs > 0
   const plane = soundPlaneHeightM(state)
   const fronts = showSound ? soundFronts(state, soundTimeMs, plane) : []
   const frontRef = showSound ? soundFrontReferenceDb(state) : null
+  const firstArrivals = useMemo(
+    () => new Map(state.listeners.map((l) => [l.id, firstArrivalMs(state, l.id)])),
+    [state],
+  )
 
   // Loudness map as horizontal runs of cells in the same band (far fewer shapes than one per cell).
-  const mapRuns: { key: string; x: number; y: number; w: number; h: number; band: number }[] = []
-  let edges: number[] = []
-  if (showMap) {
-    const map = loudnessMap(state)
-    edges = bandEdges(map.levels)
-    for (let r = 0; r < map.rows; r++) {
-      let c = 0
-      while (c < map.cols) {
-        const level = map.levels[r * map.cols + c]
-        const band = level === null ? -1 : bandIndex(level, edges)
-        let end = c + 1
-        while (end < map.cols) {
-          const next = map.levels[r * map.cols + end]
-          if ((next === null ? -1 : bandIndex(next, edges)) !== band) break
-          end++
+  // Worked out only when the room changes, not on every frame of the sound travel animation.
+  const { mapRuns, edges } = useMemo(() => {
+    const mapRuns: { key: string; x: number; y: number; w: number; h: number; band: number }[] = []
+    let edges: number[] = []
+    if (showMap) {
+      const map = loudnessMap(state)
+      edges = bandEdges(map.levels)
+      for (let r = 0; r < map.rows; r++) {
+        let c = 0
+        while (c < map.cols) {
+          const level = map.levels[r * map.cols + c]
+          const band = level === null ? -1 : bandIndex(level, edges)
+          let end = c + 1
+          while (end < map.cols) {
+            const next = map.levels[r * map.cols + end]
+            if ((next === null ? -1 : bandIndex(next, edges)) !== band) break
+            end++
+          }
+          if (band >= 0) {
+            const topLeft = roomToSvg({ x: c * map.cellWM, y: (r + 1) * map.cellLM }, scale)
+            mapRuns.push({
+              key: `${r}-${c}`,
+              x: topLeft.x,
+              y: topLeft.y,
+              w: (end - c) * map.cellWM * scale.pxPerM,
+              h: map.cellLM * scale.pxPerM,
+              band,
+            })
+          }
+          c = end
         }
-        if (band >= 0) {
-          const topLeft = roomToSvg({ x: c * map.cellWM, y: (r + 1) * map.cellLM }, scale)
-          mapRuns.push({
-            key: `${r}-${c}`,
-            x: topLeft.x,
-            y: topLeft.y,
-            w: (end - c) * map.cellWM * scale.pxPerM,
-            h: map.cellLM * scale.pxPerM,
-            band,
-          })
-        }
-        c = end
       }
     }
-  }
+    return { mapRuns, edges }
+  }, [state, showMap, scale])
 
   function handleProbe(e: PointerEvent<SVGSVGElement>) {
     if (!showMap) return
@@ -241,12 +256,12 @@ export function RoomView({ state, dispatch, showMap = false, soundTimeMs = null 
           </clipPath>
           <g clipPath={`url(#${clipId})`}>
             {fronts.flatMap((f) =>
-              f.segments.map((seg) => (
+              ringRuns(f.segments, frontRef).map((run) => (
                 <polyline
-                  key={`${f.speakerId}-${seg.fromDeg}`}
+                  key={`${f.speakerId}-${run.fromDeg}`}
                   className={`front${f.role === 'delay' ? ' is-delay' : ''}`}
-                  points={svgPoints(segmentPoints(f.centre, f.ringRadiusM!, plane, seg))}
-                  style={{ opacity: frontOpacity(seg.levelDb, frontRef) }}
+                  points={svgPoints(segmentPoints(f.centre, f.ringRadiusM!, plane, run))}
+                  style={{ opacity: run.opacity }}
                 />
               )),
             )}
@@ -402,7 +417,7 @@ export function RoomView({ state, dispatch, showMap = false, soundTimeMs = null 
         const at = { x: l.xM, y: l.yM }
         const p = roomToSvg(at, scale)
         const selected = l.id === selectedId
-        const first = showSound ? firstArrivalMs(state, l.id) : null
+        const first = showSound ? (firstArrivals.get(l.id) ?? null) : null
         const reached = first !== null && soundTimeMs !== null && soundTimeMs >= first
         return (
           <g

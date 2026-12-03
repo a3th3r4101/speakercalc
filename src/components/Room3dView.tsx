@@ -1,6 +1,6 @@
-import { useId, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useId, useMemo, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { SPEAKER_SIZE, listenerBody, speakerBoxFaces } from '../acoustics/bodies'
-import { frontOpacity, segmentPoints } from '../acoustics/wavefront'
+import { ringRuns, segmentPoints } from '../acoustics/wavefront'
 import {
   arcPoints3d,
   boxCorners,
@@ -71,11 +71,15 @@ export function Room3dView({ state, dispatch, view, viewDispatch, soundTimeMs = 
   const wedgeM = sizeM * 0.15
   const report = state.activeListenerId ? listenerReport(state, state.activeListenerId) : null
   const drag = useRef<{ x: number; y: number } | null>(null)
-  const clipId = useId()
+  const clipId = `room3d-clip-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const showSound = soundTimeMs !== null && soundTimeMs > 0
   const plane = soundPlaneHeightM(state)
   const fronts = showSound ? soundFronts(state, soundTimeMs, plane) : []
   const frontRef = showSound ? soundFrontReferenceDb(state) : null
+  const firstArrivals = useMemo(
+    () => new Map(state.listeners.map((l) => [l.id, firstArrivalMs(state, l.id)])),
+    [state],
+  )
 
   function startTurn(e: PointerEvent<SVGSVGElement>) {
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -204,7 +208,7 @@ export function Room3dView({ state, dispatch, view, viewDispatch, soundTimeMs = 
     const body = listenerBody({ x: l.xM, y: l.yM, z: l.earHeightM })
     const shoulder = P({ x: l.xM, y: l.yM, z: body.shoulderM })
     const { rx, ry } = levelCircleRadiiPx(body.radiusM, v)
-    const first = showSound ? firstArrivalMs(state, l.id) : null
+    const first = showSound ? (firstArrivals.get(l.id) ?? null) : null
     const reached = first !== null && soundTimeMs !== null && soundTimeMs >= first
     items.push({
       key: l.id,
@@ -334,12 +338,12 @@ export function Room3dView({ state, dispatch, view, viewDispatch, soundTimeMs = 
           </clipPath>
           <g clipPath={`url(#${clipId})`}>
             {fronts.flatMap((f) =>
-              f.segments.map((seg) => (
+              ringRuns(f.segments, frontRef).map((run) => (
                 <polyline
-                  key={`${f.speakerId}-${seg.fromDeg}`}
+                  key={`${f.speakerId}-${run.fromDeg}`}
                   className={`front${f.role === 'delay' ? ' is-delay' : ''}`}
-                  points={pts(segmentPoints(f.centre, f.ringRadiusM!, plane, seg).map(P))}
-                  style={{ opacity: frontOpacity(seg.levelDb, frontRef) }}
+                  points={pts(segmentPoints(f.centre, f.ringRadiusM!, plane, run).map(P))}
+                  style={{ opacity: run.opacity }}
                 />
               )),
             )}

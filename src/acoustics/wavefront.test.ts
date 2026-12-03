@@ -8,6 +8,8 @@ import {
   frontOpacity,
   frontRadiusM,
   frontReferenceDb,
+  OPACITY_STEPS,
+  ringRuns,
   ringRadiusM,
   ringSegments,
   segmentPoints,
@@ -83,5 +85,39 @@ describe('sound front', () => {
     expect(frontOpacity(ref - FRONT_FADE_RANGE_DB / 2, ref)).toBeCloseTo(0.5, 9)
     expect(frontOpacity(ref - 2 * FRONT_FADE_RANGE_DB, ref)).toBeGreaterThan(0)
     expect(frontOpacity(Number.NaN, ref)).toBeGreaterThan(0)
+  })
+})
+
+describe('joining a ring into runs', () => {
+  const segs = ringSegments(source, 6, 1.7, 48)
+  const ref = frontReferenceDb([source])!
+
+  it('covers the whole ring once, in order', () => {
+    const runs = ringRuns(segs, ref)
+    expect(runs.reduce((a, r) => a + (r.toDeg - r.fromDeg), 0)).toBeCloseTo(360, 9)
+    for (let i = 1; i < runs.length; i++) expect(runs[i].fromDeg).toBeCloseTo(runs[i - 1].toDeg, 9)
+  })
+
+  it('draws each part within one step of its own strength, with far fewer lines', () => {
+    const runs = ringRuns(segs, ref)
+    expect(runs.length).toBeLessThan(segs.length / 2)
+    for (const seg of segs) {
+      const mid = (seg.fromDeg + seg.toDeg) / 2
+      const run = runs.find((r) => (mid >= r.fromDeg && mid <= r.toDeg) || (mid - 360 >= r.fromDeg && mid - 360 <= r.toDeg))!
+      expect(Math.abs(run.opacity - frontOpacity(seg.levelDb, ref))).toBeLessThanOrEqual(0.5 / OPACITY_STEPS + 1e-9)
+    }
+  })
+
+  it('is one run for a speaker that sounds the same all round', () => {
+    const omni = { ...source, aimDeg: undefined, coverageHorizontalDeg: undefined }
+    const runs = ringRuns(ringSegments(omni, 6, 1.7, 48), ref)
+    expect(runs).toHaveLength(1)
+    expect(runs[0].toDeg - runs[0].fromDeg).toBeCloseTo(360, 9)
+  })
+
+  it('draws a whole run as a smooth curve on the ring', () => {
+    const pts = segmentPoints(source.position, 6, 1.7, { fromDeg: -30, toDeg: 60 })
+    expect(pts.length).toBeGreaterThanOrEqual(13)
+    expect(pts.every((p) => Math.abs(Math.hypot(p.x - source.position.x, p.y - source.position.y) - 6) < 1e-9)).toBe(true)
   })
 })
