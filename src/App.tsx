@@ -11,7 +11,9 @@ import { RoomView } from './components/RoomView'
 import { SelectedListener } from './components/SelectedListener'
 import { SelectedSpeaker } from './components/SelectedSpeaker'
 import { absorptionError, ceilingError, offsetError, temperatureError } from './components/validation'
-import { reverbSummary } from './state/report'
+import { SoundTravel } from './components/SoundTravel'
+import { reverbSummary, soundPlaneHeightM, soundTravelEndMs } from './state/report'
+import { initialPlaybackState, playbackReducer } from './state/playback'
 import { WorkedSheet } from './print/WorkedSheet'
 import { MAX_ROOM_M, MIN_ROOM_M, initialRoomState, isValidRoomSideM, roomReducer } from './state/room'
 import { initialViewState, viewReducer } from './state/view'
@@ -24,6 +26,10 @@ function App() {
   const [state, dispatch] = useReducer(roomReducer, initialRoomState)
   const [showMap, setShowMap] = useState(false)
   const [view, viewDispatch] = useReducer(viewReducer, initialViewState)
+  const [playback, playbackDispatch] = useReducer(playbackReducer, initialPlaybackState)
+  const planeHeightM = soundPlaneHeightM(state)
+  const soundEndMs = soundTravelEndMs(state, planeHeightM)
+  const soundTimeMs = playback.timeMs > 0 ? Math.min(playback.timeMs, soundEndMs) : null
   const selected = state.speakers.find((s) => s.id === state.selectedId)
   const selectedListener = state.listeners.find((l) => l.id === state.selectedId)
 
@@ -149,15 +155,16 @@ function App() {
           </div>
           {view.mode === 'plan' ? (
             <>
-              <RoomView state={state} dispatch={dispatch} showMap={showMap} />
+              <RoomView state={state} dispatch={dispatch} showMap={showMap} soundTimeMs={soundTimeMs} />
               <p className="hint">
                 Drag a speaker (square: main, diamond: delay) or listener (circle) to move it. With one selected, arrow
-                keys nudge it 0.1 m (Shift: 1 m) and Delete removes it.
+                keys nudge it 0.1 m (Shift: 1 m) and Delete removes it. The faint outlines are the space each takes up, true size:
+                a 0.4 × 0.4 m speaker box (thick edge = front) and 0.5 m of shoulders.
               </p>
             </>
           ) : (
             <>
-              <Room3dView state={state} dispatch={dispatch} view={view} viewDispatch={viewDispatch} />
+              <Room3dView state={state} dispatch={dispatch} view={view} viewDispatch={viewDispatch} soundTimeMs={soundTimeMs} />
               <p className="hint">
                 Drag the room, or use the arrow keys, to turn it (Shift turns further). Speakers stand on poles at their
                 height and listeners at ear height; the dashed lines are the 3D distances used in the sums. Click a
@@ -166,6 +173,13 @@ function App() {
               </p>
             </>
           )}
+          <SoundTravel
+            state={state}
+            playback={playback}
+            playbackDispatch={playbackDispatch}
+            endMs={soundEndMs}
+            planeHeightM={planeHeightM}
+          />
         </section>
 
         <div className="results-column">

@@ -4,6 +4,7 @@ import { delayForSpeaker } from '../acoustics/delays'
 import { expected, handCase, tolerance } from '../acoustics/handCases'
 import {
   delayRows,
+  firstArrivalMs,
   isOverRated,
   levelAt,
   linkGroups,
@@ -383,5 +384,14 @@ describe('sound travel through the room', () => {
       expect(f.ringRadiusM!).toBeGreaterThan(0)
     }
     expect(end).toBeGreaterThan(delayRows(r)[0].result!.delayMs)
+  })
+})
+
+describe('first arrival at a listener', () => {
+  it('is the earliest arrival in the results, or null with nothing sounding', () => {
+    const s = run({ type: 'addSpeaker' }, { type: 'addSpeaker' }, { type: 'addListener' })
+    const rows = listenerReport(s, 'listener-1')!.rows
+    expect(firstArrivalMs(s, 'listener-1')).toBe(Math.min(...rows.map((r) => r.arrivalMs!)))
+    expect(firstArrivalMs(run({ type: 'addListener' }), 'listener-1')).toBeNull()
   })
 })

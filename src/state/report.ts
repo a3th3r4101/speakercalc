@@ -371,3 +371,10 @@ export function soundTravelEndMs(state: RoomState, planeHeightM: number): number
   }
   return endMs
 }
+
+/** When the first direct sound reaches a listener, ms, or null when nothing reaches them. */
+export function firstArrivalMs(state: RoomState, listenerId: string): number | null {
+  const report = listenerReport(state, listenerId)
+  const times = report ? report.rows.flatMap((r) => (r.arrivalMs === null ? [] : [r.arrivalMs])) : []
+  return times.length > 0 ? Math.min(...times) : null
+}

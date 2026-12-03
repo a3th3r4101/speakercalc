@@ -1,4 +1,6 @@
-import { useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useId, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { SPEAKER_SIZE, listenerBody, speakerBoxFaces } from '../acoustics/bodies'
+import { frontOpacity, segmentPoints } from '../acoustics/wavefront'
 import {
   arcPoints3d,
   boxCorners,
@@ -6,11 +8,12 @@ import {
   directionFromBearing,
   fitView3d,
   gridStepM,
+  levelCircleRadiiPx,
   roomToSvg3d,
   type Point,
   type Point3,
 } from '../acoustics/geometry'
-import { listenerReport } from '../state/report'
+import { firstArrivalMs, listenerReport, soundFrontReferenceDb, soundFronts, soundPlaneHeightM } from '../state/report'
 import { findModel, type RoomAction, type RoomState } from '../state/room'
 import { dragTurn, keyTurn, type ViewAction, type ViewState } from '../state/view'
 import { displayName, formatM } from './format'
@@ -20,6 +23,8 @@ const BOX_W = 800
 const BOX_H = 560
 const PAD = 56
 const SPEAKER_PX = 16
+/** The square or diamond marked on each box, so main and delay differ in black and white too. */
+const MARK_PX = 8
 const LISTENER_R = 8
 
 /** The four walls: corner numbers from boxCorners (0–3 floor, 4–7 ceiling) and the way each faces out. */
@@ -44,6 +49,8 @@ interface Props {
   dispatch: (a: RoomAction) => void
   view: ViewState
   viewDispatch: (a: ViewAction) => void
+  /** Sound travel time to draw the sound fronts at, ms; null or 0 draws none. */
+  soundTimeMs?: number | null
 }
 
 /**
@@ -51,7 +58,7 @@ interface Props {
  * height, listeners at ear height and the 3D sound paths. Positions are
  * changed in the plan or the fields; here you turn the view and select.
  */
-export function Room3dView({ state, dispatch, view, viewDispatch }: Props) {
+export function Room3dView({ state, dispatch, view, viewDispatch, soundTimeMs = null }: Props) {
   const { room, speakers, listeners, selectedId } = state
   const box = { widthM: room.widthM, lengthM: room.lengthM, heightM: state.ceilingM }
   const v = fitView3d(box, view.yawDeg, view.pitchDeg, BOX_W, BOX_H, PAD)
@@ -64,6 +71,11 @@ export function Room3dView({ state, dispatch, view, viewDispatch }: Props) {
   const wedgeM = sizeM * 0.15
   const report = state.activeListenerId ? listenerReport(state, state.activeListenerId) : null
   const drag = useRef<{ x: number; y: number } | null>(null)
+  const clipId = useId()
+  const showSound = soundTimeMs !== null && soundTimeMs > 0
+  const plane = soundPlaneHeightM(state)
+  const fronts = showSound ? soundFronts(state, soundTimeMs, plane) : []
+  const frontRef = showSound ? soundFrontReferenceDb(state) : null
 
   function startTurn(e: PointerEvent<SVGSVGElement>) {
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -108,9 +120,13 @@ export function Room3dView({ state, dispatch, view, viewDispatch }: Props) {
     const at = { x: s.xM, y: s.yM, z: s.heightM }
     const top = P(at)
     const foot = P({ ...at, z: 0 })
+    const boxBottom = P({ ...at, z: Math.max(0, at.z - SPEAKER_SIZE.heightM / 2) })
+    const faces = speakerBoxFaces(at, s.aimDeg).filter((f) => depthOfDirection(f.outward, v) < -1e-9)
     const aimDir = directionFromBearing(s.aimDeg)
     const aimEnd = P({ x: at.x + aimDir.x * aimM, y: at.y + aimDir.y * aimM, z: at.z })
     const diamond = s.role === 'delay' ? `rotate(45 ${top.x} ${top.y})` : undefined
+    const boxPx = faces.flatMap((f) => f.corners.map(P))
+    const boxTopPx = boxPx.length > 0 ? Math.min(...boxPx.map((p) => p.y)) : top.y - SPEAKER_PX / 2
     items.push({
       key: s.id,
       depthM: top.depthM,
@@ -132,10 +148,19 @@ export function Room3dView({ state, dispatch, view, viewDispatch }: Props) {
               aria-hidden="true"
             />
           )}
-          <line className="pole" x1={foot.x} y1={foot.y} x2={top.x} y2={top.y} aria-hidden="true" />
+          <line className="pole" x1={foot.x} y1={foot.y} x2={boxBottom.x} y2={boxBottom.y} aria-hidden="true" />
           <circle className="pole-foot" cx={foot.x} cy={foot.y} r={3} aria-hidden="true" />
           <line className="aim-line" x1={top.x} y1={top.y} x2={aimEnd.x} y2={aimEnd.y} aria-hidden="true" />
           <circle className="speaker-hit" cx={top.x} cy={top.y} r={SPEAKER_PX} />
+          {/* The speaker box, true size: the faces you can see, the front (grille) darkest. */}
+          {faces.map((f, i) => (
+            <polygon
+              key={i}
+              className={`box-face${f.front ? ' is-front' : f.outward.z > 0 ? ' is-top' : ''}`}
+              points={pts(f.corners.map(P))}
+              aria-hidden="true"
+            />
+          ))}
           {selected && (
             <rect
               className="speaker-ring"
@@ -148,18 +173,23 @@ export function Room3dView({ state, dispatch, view, viewDispatch }: Props) {
             />
           )}
           <rect
-            className="speaker-box"
-            x={top.x - SPEAKER_PX / 2}
-            y={top.y - SPEAKER_PX / 2}
-            width={SPEAKER_PX}
-            height={SPEAKER_PX}
-            rx={2}
+            className="speaker-mark"
+            x={top.x - MARK_PX / 2}
+            y={top.y - MARK_PX / 2}
+            width={MARK_PX}
+            height={MARK_PX}
             transform={diamond}
+            aria-hidden="true"
           />
-          <text className="speaker-label" x={top.x} y={top.y - SPEAKER_PX / 2 - 20} textAnchor="middle">
+          <text className="speaker-label" x={top.x} y={Math.min(boxTopPx, top.y - SPEAKER_PX / 2) - 20} textAnchor="middle">
             {displayName(s.name)}
           </text>
-          <text className={`speaker-detail${model ? '' : ' is-warning'}`} x={top.x} y={top.y - SPEAKER_PX / 2 - 7} textAnchor="middle">
+          <text
+            className={`speaker-detail${model ? '' : ' is-warning'}`}
+            x={top.x}
+            y={Math.min(boxTopPx, top.y - SPEAKER_PX / 2) - 7}
+            textAnchor="middle"
+          >
             {formatM(s.heightM)} high{model ? '' : ', model missing'}
           </text>
         </g>
@@ -171,13 +201,18 @@ export function Room3dView({ state, dispatch, view, viewDispatch }: Props) {
     const selected = l.id === selectedId
     const ear = P({ x: l.xM, y: l.yM, z: l.earHeightM })
     const foot = P({ x: l.xM, y: l.yM, z: 0 })
+    const body = listenerBody({ x: l.xM, y: l.yM, z: l.earHeightM })
+    const shoulder = P({ x: l.xM, y: l.yM, z: body.shoulderM })
+    const { rx, ry } = levelCircleRadiiPx(body.radiusM, v)
+    const first = showSound ? firstArrivalMs(state, l.id) : null
+    const reached = first !== null && soundTimeMs !== null && soundTimeMs >= first
     items.push({
       key: l.id,
       depthM: ear.depthM,
       node: (
         <g
           key={l.id}
-          className={`listener${selected ? ' is-selected' : ''}`}
+          className={`listener${selected ? ' is-selected' : ''}${reached ? ' is-reached' : ''}`}
           tabIndex={0}
           role="button"
           aria-pressed={selected}
@@ -185,8 +220,14 @@ export function Room3dView({ state, dispatch, view, viewDispatch }: Props) {
           onPointerDown={(e) => selectOnPress(e, l.id)}
           onFocus={() => dispatch({ type: 'select', id: l.id })}
         >
-          <line className="pole is-listener" x1={foot.x} y1={foot.y} x2={ear.x} y2={ear.y} aria-hidden="true" />
-          <circle className="pole-foot" cx={foot.x} cy={foot.y} r={2.5} aria-hidden="true" />
+          {/* The body, true size: a column as wide as the shoulders, up to the shoulders. */}
+          <path
+            className="body-3d"
+            d={`M ${foot.x - rx} ${foot.y} L ${shoulder.x - rx} ${shoulder.y} A ${rx} ${ry} 0 0 1 ${shoulder.x + rx} ${shoulder.y} L ${foot.x + rx} ${foot.y} A ${rx} ${ry} 0 0 1 ${foot.x - rx} ${foot.y} Z`}
+            aria-hidden="true"
+          />
+          <ellipse className="body-3d-top" cx={shoulder.x} cy={shoulder.y} rx={rx} ry={ry} aria-hidden="true" />
+          <line className="pole is-listener" x1={shoulder.x} y1={shoulder.y} x2={ear.x} y2={ear.y} aria-hidden="true" />
           <circle className="speaker-hit" cx={ear.x} cy={ear.y} r={LISTENER_R + 8} />
           {selected && <circle className="listener-ring" cx={ear.x} cy={ear.y} r={LISTENER_R + 6} />}
           <circle className="listener-dot" cx={ear.x} cy={ear.y} r={LISTENER_R} />
@@ -284,6 +325,27 @@ export function Room3dView({ state, dispatch, view, viewDispatch }: Props) {
             </g>
           )
         })}
+
+      {/* Sound fronts where they pass ear height, stopped at the walls (no reflections) */}
+      {showSound && frontRef !== null && (
+        <g aria-hidden="true">
+          <clipPath id={clipId}>
+            <polygon points={pts(boxCorners(box).slice(0, 4).map((c) => P({ ...c, z: plane })))} />
+          </clipPath>
+          <g clipPath={`url(#${clipId})`}>
+            {fronts.flatMap((f) =>
+              f.segments.map((seg) => (
+                <polyline
+                  key={`${f.speakerId}-${seg.fromDeg}`}
+                  className={`front${f.role === 'delay' ? ' is-delay' : ''}`}
+                  points={pts(segmentPoints(f.centre, f.ringRadiusM!, plane, seg).map(P))}
+                  style={{ opacity: frontOpacity(seg.levelDb, frontRef) }}
+                />
+              )),
+            )}
+          </g>
+        </g>
+      )}
 
       {items.map((item) => item.node)}
     </svg>

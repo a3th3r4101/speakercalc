@@ -69,6 +69,19 @@ with a calculator.
   selects; moving is done in the plan or the fields. View state (mode and
   angle) lives in `src/state/view.ts`. The loudness map and the printed
   sheet stay on the plan.
+- **Body sizes** (`src/acoustics/bodies.ts`), for drawing only: every
+  speaker is one 0.4 m wide × 0.6 m high × 0.4 m deep box centred on its
+  point, front toward its aim; a listener is 0.5 m across the shoulders,
+  shoulders 0.2 m below the ears, head at the ears. Distances in the sums
+  still run from the speaker point to the ear.
+- **Sound travel** (`src/acoustics/wavefront.ts`, clock in
+  `src/state/playback.ts`): each sounding speaker's direct sound spreads as
+  a sphere at c after its delay, drawn where it crosses the selected
+  listener's ear height (else 1.7 m), in the plan and in 3D. Each part of
+  the ring fades with the direct level there (rules 2 and 4, with trim),
+  from the loudest 1 m on-axis level down 40 dB. Main rings are solid and
+  delay rings dashed. Rings stop at the walls: no reflections. The
+  front reaches each listener at exactly its arrival time.
 - Speaker data files: `data/`. Test data: `src/acoustics/hand-calculations.json`.
 
 ## Units and conventions

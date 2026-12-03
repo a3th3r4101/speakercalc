@@ -230,3 +230,11 @@ export function arcPoints3d(centre: Point3, aimDeg: number, coverageDeg: number,
   }
   return points
 }
+
+/**
+ * A level circle of radiusM seen in the 3D view is an ellipse: full width
+ * across, squashed top to bottom by sin(pitch). Its radii in pixels.
+ */
+export function levelCircleRadiiPx(radiusM: number, view: Pick<View3d, 'pitchDeg' | 'pxPerM'>): { rx: number; ry: number } {
+  return { rx: radiusM * view.pxPerM, ry: radiusM * view.pxPerM * Math.sin((view.pitchDeg * Math.PI) / 180) }
+}

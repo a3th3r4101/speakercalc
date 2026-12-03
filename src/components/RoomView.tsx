@@ -1,7 +1,20 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { listenerBody, speakerFootprint } from '../acoustics/bodies'
 import { BAND_COUNT, bandEdges, bandIndex } from '../acoustics/heatmap'
+import { frontOpacity, segmentPoints } from '../acoustics/wavefront'
 import { directionFromBearing, fitScale, gridStepM, roomToSvg, svgToRoom, type Point } from '../acoustics/geometry'
-import { appliedDelaysMs, isOverRated, levelAt, listenerReport, loudnessMap, unsetDelayIds } from '../state/report'
+import {
+  appliedDelaysMs,
+  firstArrivalMs,
+  isOverRated,
+  levelAt,
+  listenerReport,
+  loudnessMap,
+  soundFrontReferenceDb,
+  soundFronts,
+  soundPlaneHeightM,
+  unsetDelayIds,
+} from '../state/report'
 import { findModel, type RoomAction, type RoomState } from '../state/room'
 import { displayName, formatDb, formatM, formatMs, formatTrim, formatW } from './format'
 
@@ -38,6 +51,8 @@ interface Props {
   dispatch: (a: RoomAction) => void
   /** Shade the room by predicted level (the loudness map). */
   showMap?: boolean
+  /** Sound travel time to draw the sound fronts at, ms; null or 0 draws none. */
+  soundTimeMs?: number | null
 }
 
 /** "< 87", "87–90", ..., "≥ 102" */
@@ -47,7 +62,7 @@ function bandLabel(band: number, edges: readonly number[]): string {
   return `${edges[band - 1]}–${edges[band]}`
 }
 
-export function RoomView({ state, dispatch, showMap = false }: Props) {
+export function RoomView({ state, dispatch, showMap = false, soundTimeMs = null }: Props) {
   const { room, speakers, listeners, selectedId } = state
   const svgRef = useRef<SVGSVGElement>(null)
   /** Pointer position minus item position at the start of a drag, in metres. */
@@ -62,6 +77,13 @@ export function RoomView({ state, dispatch, showMap = false }: Props) {
   const report = state.activeListenerId ? listenerReport(state, state.activeListenerId) : null
   const delays = appliedDelaysMs(state)
   const [probe, setProbe] = useState<{ x: number; y: number; level: number | null } | null>(null)
+  const clipId = useId()
+  const toPx = (p: { x: number; y: number }) => roomToSvg(p, scale)
+  const svgPoints = (ps: readonly { x: number; y: number }[]) => ps.map((p) => { const q = toPx(p); return `${q.x},${q.y}` }).join(' ')
+  const showSound = soundTimeMs !== null && soundTimeMs > 0
+  const plane = soundPlaneHeightM(state)
+  const fronts = showSound ? soundFronts(state, soundTimeMs, plane) : []
+  const frontRef = showSound ? soundFrontReferenceDb(state) : null
 
   // Loudness map as horizontal runs of cells in the same band (far fewer shapes than one per cell).
   const mapRuns: { key: string; x: number; y: number; w: number; h: number; band: number }[] = []
@@ -211,6 +233,27 @@ export function RoomView({ state, dispatch, showMap = false }: Props) {
         )
       })}
 
+      {/* Sound fronts: each speaker's direct sound where it passes ear height. Stopped at the walls (no reflections). */}
+      {showSound && frontRef !== null && (
+        <g aria-hidden="true">
+          <clipPath id={clipId}>
+            <rect x={PAD} y={PAD} width={roomWpx} height={roomLpx} />
+          </clipPath>
+          <g clipPath={`url(#${clipId})`}>
+            {fronts.flatMap((f) =>
+              f.segments.map((seg) => (
+                <polyline
+                  key={`${f.speakerId}-${seg.fromDeg}`}
+                  className={`front${f.role === 'delay' ? ' is-delay' : ''}`}
+                  points={svgPoints(segmentPoints(f.centre, f.ringRadiusM!, plane, seg))}
+                  style={{ opacity: frontOpacity(seg.levelDb, frontRef) }}
+                />
+              )),
+            )}
+          </g>
+        </g>
+      )}
+
       {/* Walls */}
       <rect className="room-walls" x={PAD} y={PAD} width={roomWpx} height={roomLpx} />
 
@@ -295,6 +338,18 @@ export function RoomView({ state, dispatch, showMap = false }: Props) {
                 aria-hidden="true"
               />
             )}
+            {/* The space the speaker box takes up, true size; the thick edge is its front. */}
+            {(() => {
+              const box = speakerFootprint(at, s.aimDeg)
+              const f0 = toPx(box[0])
+              const f1 = toPx(box[1])
+              return (
+                <g aria-hidden="true">
+                  <polygon className="body-outline" points={svgPoints(box)} />
+                  <line className="body-front" x1={f0.x} y1={f0.y} x2={f1.x} y2={f1.y} />
+                </g>
+              )
+            })()}
             {/* Aim: a short line in the direction the speaker points. */}
             <line
               className="aim-line"
@@ -347,10 +402,12 @@ export function RoomView({ state, dispatch, showMap = false }: Props) {
         const at = { x: l.xM, y: l.yM }
         const p = roomToSvg(at, scale)
         const selected = l.id === selectedId
+        const first = showSound ? firstArrivalMs(state, l.id) : null
+        const reached = first !== null && soundTimeMs !== null && soundTimeMs >= first
         return (
           <g
             key={l.id}
-            className={`listener${selected ? ' is-selected' : ''}`}
+            className={`listener${selected ? ' is-selected' : ''}${reached ? ' is-reached' : ''}`}
             tabIndex={0}
             role="button"
             aria-pressed={selected}
@@ -362,6 +419,14 @@ export function RoomView({ state, dispatch, showMap = false }: Props) {
             onFocus={() => dispatch({ type: 'select', id: l.id })}
             onKeyDown={(e) => handleKey(e, 'listener', l.id, at)}
           >
+            {/* The space the listener takes up: shoulder width, true size. */}
+            <circle
+              className="body-outline"
+              cx={p.x}
+              cy={p.y}
+              r={listenerBody({ ...at, z: l.earHeightM }).radiusM * scale.pxPerM}
+              aria-hidden="true"
+            />
             <circle className="speaker-hit" cx={p.x} cy={p.y} r={LISTENER_R + 8} />
             {selected && <circle className="listener-ring" cx={p.x} cy={p.y} r={LISTENER_R + 6} />}
             <circle className="listener-dot" cx={p.x} cy={p.y} r={LISTENER_R} />

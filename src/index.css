@@ -944,3 +944,158 @@ h2 {
 .pole-foot {
   fill: var(--muted);
 }
+
+/* True-size speakers and listeners */
+.body-outline {
+  fill: var(--muted);
+  fill-opacity: 0.12;
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+.body-front {
+  stroke: var(--wall);
+  stroke-width: 2.5;
+}
+
+.box-face {
+  fill: var(--speaker);
+  fill-opacity: 0.55;
+  stroke: var(--wall);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.box-face.is-top {
+  fill-opacity: 0.3;
+}
+
+.box-face.is-front {
+  fill-opacity: 0.9;
+}
+
+.speaker.is-delay .box-face {
+  fill: var(--delay);
+}
+
+.speaker-mark {
+  fill: var(--surface);
+  stroke: var(--wall);
+  stroke-width: 1;
+}
+
+.body-3d {
+  fill: var(--listener);
+  fill-opacity: 0.18;
+  stroke: var(--listener);
+  stroke-width: 1;
+}
+
+.body-3d-top {
+  fill: var(--listener);
+  fill-opacity: 0.25;
+  stroke: var(--listener);
+  stroke-width: 1;
+}
+
+/* Sound travel */
+.front {
+  fill: none;
+  stroke: var(--speaker);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.front.is-delay {
+  stroke: var(--delay);
+  stroke-dasharray: 6 4;
+  stroke-linecap: butt;
+}
+
+.listener.is-reached .listener-dot {
+  stroke-width: 5;
+}
+
+.sound-travel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+}
+
+.sound-travel h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.sound-travel-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sound-travel-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.sound-travel .button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.slowdown {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+}
+
+.slowdown select {
+  font: inherit;
+}
+
+.sound-travel-time {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sound-travel-time label {
+  min-width: 8.5rem;
+}
+
+.sound-travel-time input {
+  flex: 1;
+  min-width: 0;
+}
+
+.arrival-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.arrival-list li {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+}
+
+.arrival-list li.is-reached {
+  color: var(--text);
+  font-weight: 600;
+}

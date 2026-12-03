@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   arcPoints3d,
+  levelCircleRadiiPx,
   boxCorners,
   clampPitchDeg,
   clampToRoom,
@@ -182,5 +183,21 @@ describe('3D view', () => {
     // Ends at 60° and 120°: both 1 m either side of the y line through the centre.
     expect(pts[0].y - c.y).toBeCloseTo(1, 9)
     expect(pts[pts.length - 1].y - c.y).toBeCloseTo(-1, 9)
+  })
+})
+
+describe('level circles in the 3D view', () => {
+  it('match the projected points of a real circle', () => {
+    const box = { widthM: 20, lengthM: 12, heightM: 5 }
+    const v = fitView3d(box, 40, 30, 800, 560, 48)
+    const c = { x: 6, y: 5, z: 1 }
+    const { rx, ry } = levelCircleRadiiPx(2, v)
+    const centre = roomToSvg3d(c, v)
+    const pts = Array.from({ length: 72 }, (_, i) => {
+      const d = directionFromBearing(i * 5)
+      return roomToSvg3d({ x: c.x + 2 * d.x, y: c.y + 2 * d.y, z: c.z }, v)
+    })
+    expect(Math.max(...pts.map((p) => Math.abs(p.x - centre.x)))).toBeCloseTo(rx, 1)
+    expect(Math.max(...pts.map((p) => Math.abs(p.y - centre.y)))).toBeCloseTo(ry, 1)
   })
 })
