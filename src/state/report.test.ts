@@ -2,7 +2,19 @@ import { describe, expect, it } from 'vitest'
 import { combineLevelsDb, splAtDistanceDb } from '../acoustics/acoustics'
 import { delayForSpeaker } from '../acoustics/delays'
 import { expected, handCase, tolerance } from '../acoustics/handCases'
-import { delayRows, isOverRated, levelAt, linkGroups, listenerReport, loudnessMap, reverbSummary, trimLimit } from './report'
+import {
+  delayRows,
+  isOverRated,
+  levelAt,
+  linkGroups,
+  listenerReport,
+  loudnessMap,
+  reverbSummary,
+  soundFronts,
+  soundPlaneHeightM,
+  soundTravelEndMs,
+  trimLimit,
+} from './report'
 import { findModel, initialRoomState, roomReducer, type RoomAction, type RoomState } from './room'
 
 function run(...actions: RoomAction[]): RoomState {
@@ -315,5 +327,61 @@ describe('trim limits for a link group', () => {
     expect(limit.atMax?.id).toBe('speaker-1')
     expect(limit.atMin).toBeUndefined()
     expect(trimLimit(run({ type: 'addSpeaker' }).speakers)).toEqual({ atMax: undefined, atMin: undefined })
+  })
+})
+
+describe('sound travel through the room', () => {
+  /** A main at 4 m, a delay at 3 m and a seated listener, with a real delay applied. */
+  const room = () =>
+    run(
+      { type: 'addSpeaker' },
+      { type: 'moveSpeaker', id: 'speaker-1', xM: 10, yM: 1 },
+      { type: 'setSpeakerHeight', id: 'speaker-1', heightM: 4 },
+      { type: 'addSpeaker' },
+      { type: 'moveSpeaker', id: 'speaker-2', xM: 10, yM: 7 },
+      { type: 'setSpeakerHeight', id: 'speaker-2', heightM: 3 },
+      { type: 'setSpeakerRole', id: 'speaker-2', role: 'delay' },
+      { type: 'addListener' },
+      { type: 'moveListener', id: 'listener-1', xM: 12, yM: 10 },
+      { type: 'setEarHeight', id: 'listener-1', earHeightM: 1.2 },
+    )
+
+  it('is shown at the selected listener\'s ear height', () => {
+    expect(soundPlaneHeightM(room())).toBe(1.2)
+    expect(soundPlaneHeightM(run({ type: 'addSpeaker' }))).toBe(1.7)
+  })
+
+  it('reaches the listener at exactly the arrival times in the results, delay included', () => {
+    const s = room()
+    const report = listenerReport(s, 'listener-1')!
+    const l = report.listener
+    for (const row of report.rows) {
+      const front = soundFronts(s, row.arrivalMs!, l.earHeightM).find((f) => f.speakerId === row.speakerId)!
+      expect(front.radiusM).toBeCloseTo(row.distanceM, 9)
+      expect(front.ringRadiusM!).toBeCloseTo(Math.hypot(l.xM - front.centre.x, l.yM - front.centre.y), 9)
+    }
+  })
+
+  it('holds the delay speaker back until its delay is over', () => {
+    const s = room()
+    const delayMs = delayRows(s)[0].result!.delayMs
+    expect(soundFronts(s, delayMs - 0.1, 1.2).map((f) => f.speakerId)).toEqual(['speaker-1'])
+    expect(soundFronts(s, delayMs + 0.1, 1.2).map((f) => f.speakerId)).toEqual(['speaker-1', 'speaker-2'])
+  })
+
+  it('leaves out speakers with no output, and ends when the last front has crossed the room', () => {
+    const s = run(
+      { type: 'addSpeaker' },
+      { type: 'setSpeakerPower', id: 'speaker-1', powerW: 0 },
+    )
+    expect(soundFronts(s, 50, 1.7)).toEqual([])
+    expect(soundTravelEndMs(s, 1.7)).toBe(0)
+    const r = room()
+    const end = soundTravelEndMs(r, 1.2)
+    // At the end every front is at least as big as the room is far from it.
+    for (const f of soundFronts(r, end, 1.2)) {
+      expect(f.ringRadiusM!).toBeGreaterThan(0)
+    }
+    expect(end).toBeGreaterThan(delayRows(r)[0].result!.delayMs)
   })
 })

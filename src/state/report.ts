@@ -2,12 +2,13 @@
  * Turns the room state into the numbers the screen shows. Pure: the
  * formulas themselves live in src/acoustics, this only connects state to them.
  */
-import { MIN_DISTANCE_M, combineLevelsDb, speedOfSoundMps } from '../acoustics/acoustics'
+import { MIN_DISTANCE_M, combineLevelsDb, speedOfSoundMps, travelTimeMs } from '../acoustics/acoustics'
 import { arrivalTimeMs, delayForSpeaker, hearingChecks, type Arrival, type DelayResult } from '../acoustics/delays'
 import { distance3d, type Point3 } from '../acoustics/geometry'
 import { levelGrid, type LevelGrid } from '../acoustics/heatmap'
 import { HEARING_WARNING_DB, effectivePowerW, listenerLevels, type LevelOptions, type SoundSource } from '../acoustics/levels'
 import { roomConstantM2, roomSurfaceM2, roomVolumeM3, rt60S, type RoomBox } from '../acoustics/reverb'
+import { frontRadiusM, frontReferenceDb, ringRadiusM, ringSegments, type RingSegment } from '../acoustics/wavefront'
 import type { SpeakerModel } from '../speakers/library'
 import {
   DEFAULT_EAR_HEIGHT_M,
@@ -297,4 +298,76 @@ export function listenerReport(state: RoomState, listenerId: string): ListenerRe
     tooLoud: levels.totalDb !== null && levels.totalDb > HEARING_WARNING_DB,
     ...checks,
   }
+}
+
+// ---------------------------------------------------------------- sound travel
+
+/** The height the sound travel is shown at: the selected listener's ears, or standing ear height. */
+export function soundPlaneHeightM(state: RoomState): number {
+  const l = state.listeners.find((x) => x.id === state.activeListenerId)
+  return l ? l.earHeightM : DEFAULT_EAR_HEIGHT_M
+}
+
+export interface SoundFront {
+  speakerId: string
+  role: SpeakerRole
+  /** The speaker point the front spreads from. */
+  centre: Point3
+  /** Radius of the sphere, metres. */
+  radiusM: number
+  /** Radius where it crosses the shown height, or null when it has not got there yet. */
+  ringRadiusM: number | null
+  /** The ring in segments, each with its direct level. Empty when there is no ring. */
+  segments: RingSegment[]
+}
+
+/** Every sounding speaker's front at timeMs (speakers that have not started yet are left out). */
+export function soundFronts(state: RoomState, timeMs: number, planeHeightM: number): SoundFront[] {
+  const speedMps = speedOfSoundMps(state.temperatureC)
+  const delays = appliedDelaysMs(state)
+  const fronts: SoundFront[] = []
+  for (const source of soundSources(state)) {
+    if (source.powerW <= 0) continue
+    const speaker = state.speakers.find((s) => s.id === source.id)!
+    const radiusM = frontRadiusM(timeMs, delays.get(source.id) ?? 0, speedMps)
+    if (radiusM === null) continue
+    const ring = ringRadiusM(radiusM, source.position.z, planeHeightM)
+    fronts.push({
+      speakerId: source.id,
+      role: speaker.role,
+      centre: source.position,
+      radiusM,
+      ringRadiusM: ring,
+      segments: ring === null ? [] : ringSegments(source, ring, planeHeightM),
+    })
+  }
+  return fronts
+}
+
+/** The top of the fade scale for drawing fronts, dB, or null when nothing makes sound. */
+export function soundFrontReferenceDb(state: RoomState): number | null {
+  return frontReferenceDb(soundSources(state))
+}
+
+/**
+ * When the last front has crossed the whole room at the shown height: the
+ * latest of each sounding speaker's delay plus travel to its furthest room
+ * corner. 0 when nothing makes sound.
+ */
+export function soundTravelEndMs(state: RoomState, planeHeightM: number): number {
+  const delays = appliedDelaysMs(state)
+  const { widthM, lengthM } = state.room
+  const corners = [
+    { x: 0, y: 0 },
+    { x: widthM, y: 0 },
+    { x: widthM, y: lengthM },
+    { x: 0, y: lengthM },
+  ].map((c) => ({ ...c, z: planeHeightM }))
+  let endMs = 0
+  for (const source of soundSources(state)) {
+    if (source.powerW <= 0) continue
+    const furthestM = Math.max(...corners.map((c) => distance3d(source.position, c)))
+    endMs = Math.max(endMs, (delays.get(source.id) ?? 0) + travelTimeMs(furthestM, state.temperatureC))
+  }
+  return endMs
 }
